@@ -1,1 +1,17 @@
-Welcome to the OpenGlass wiki!
+# OpenGlass Wiki
+
+OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. Because it hooks private DWM implementation details, select the correct package for the exact Windows build and keep recovery options available.
+
+## User documentation
+
+- [Compatibility and DWM architectures](Compatibility-and-DWM-architectures)
+- [Configuration and registry reference](Configuration-and-registry-reference)
+- [Preset packages](Preset-packages)
+- [Troubleshooting and crash dumps](Troubleshooting-and-crash-dumps)
+
+## Developer documentation
+
+- [Building OpenGlass](Building-OpenGlass)
+- [Maintaining DWM projections](Maintaining-DWM-projections)
+
+For installation links, the concise project overview, credits, and support information, return to the [main repository](https://github.com/ALTaleX531/OpenGlass).

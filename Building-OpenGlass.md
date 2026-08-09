@@ -52,11 +52,38 @@ The two installers represent one mutually exclusive product and must combine the
 
 ## ReleaseSigned
 
-Official releases use `ReleaseSigned`, which depends on the shared signing environment and uses macros that prevent signature abuse. Never mix `ReleaseSigned` binaries with ordinary Release binaries; signed and unsigned components are not compatible.
+Official releases use `ReleaseSigned`, which depends on the shared signing environment and uses macros that prevent signature abuse. A signed solution package preserves the original unsigned DLL, Host, and GUI, then creates both `OpenGlassSetup.<Architecture>.exe` from those unsigned files and `OpenGlassSetup.<Architecture>.Signed.exe` from the signed files. Solution packaging resolves the latest installed Windows SDK x64 `signtool.exe` when possible and otherwise falls back to `PATH`; a direct packaging invocation may set `OpenGlassSignTool` explicitly.
+
+Never mix `ReleaseSigned` binaries with ordinary Release binaries. A `ReleaseSigned` Host enforces Authenticode validation for its DLL and, when the Host itself has a valid signature, requires the DLL to have the same signer certificate.
+
+Signing credentials, certificate-provider authentication, formal tags, and GitHub Releases remain part of the controlled manual release process. They are not available to GitHub Actions.
+
+## Automated CI
+
+The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches:
+
+- pull requests run Python tests, both projection schema validators, a dual-architecture Release build, the non-injecting C++ tests, and output/source-tree checks without packaging;
+- pushes to `main` run the same verification and package both unsigned installers and symbol archives;
+- manual runs expose a `package_artifacts` switch and package by default.
+
+Packaged runs upload one seven-day Actions artifact named `v<OpenGlassProductVersion>-unsigned`. It contains exactly:
+
+```text
+OpenGlassSetup.Legacy.exe
+OpenGlassSetup.MILComp.exe
+OpenGlassSymbols.Legacy.zip
+OpenGlassSymbols.MILComp.zip
+```
+
+The workflow verifies that the delivery DLLs, Host, GUI, and installers are unsigned and that each symbol ZIP contains only the matching nonempty `OpenGlass.pdb`, `OpenGlassHost.pdb`, and `OpenGlassGUI.pdb`. The artifact name does not create a Git tag or GitHub Release. CI never runs `ReleaseSigned` or accesses signing credentials.
 
 ## Tests
 
 ```powershell
+python -m unittest discover -s Scripts -p "test_*.py"
+python -m unittest discover -s .agents/skills/maintain-dwm-offsets/tests -p "test_*.py"
+python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_symbols.py . --architecture legacy
+python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_symbols.py . --architecture milcomp
 msbuild OpenGlassTests/OpenGlassTests.vcxproj /m /p:Configuration=Release /p:Platform=x64
 Build\x64\Release\common\OpenGlassTests.exe
 ```

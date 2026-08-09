@@ -32,13 +32,17 @@ The report must identify the PE/PDB sample, selected schema interval, active Req
 ## Validation commands
 
 ```powershell
-python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_layouts.py . --architecture legacy --version BUILD.REVISION
+python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_layouts.py . --architecture legacy --module udwm --id STABLE_ID --version BUILD.REVISION
 python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_symbols.py . --architecture legacy
-python .agents/skills/maintain-dwm-offsets/scripts/audit_symbol_resolution.py . --architecture legacy --module udwm --version BUILD.REVISION --image PATH_TO_DLL --symbol-path PATH_TO_SYMBOLS --configuration release
+python Scripts/audit_symbol_resolution.py . --architecture legacy --module udwm --version BUILD.REVISION --image PATH_TO_DLL --symbol-path PATH_TO_SYMBOLS --configuration release
+python Scripts/audit_winbindex_revisions.py . --architecture legacy --module udwm --build BUILD --list-only
 python -m unittest discover -s .agents/skills/maintain-dwm-offsets/tests -p "test_*.py"
+python Scripts/test_audit_symbol_resolution.py
 ```
 
-Use `milcomp` explicitly for the other architecture. The Layout validator preserves offset expressions as source text and applies exclusive right boundaries. The Symbol validator checks IDs, ownership, ranges, requirements, complete-name candidates, variants, and consumers. The resolution auditor verifies image/PDB GUID and age before accepting exact DbgHelp names.
+Use `milcomp` explicitly for the other architecture and select the appropriate `udwm` or `dwmcore` module. Omit `--id` only when validating an entire Layout inventory rather than querying one stable ID. The Layout validator preserves offset expressions as source text and applies exclusive right boundaries. The Symbol validator checks IDs, ownership, ranges, requirements, complete-name candidates, variants, and consumers. The resolution auditor verifies image/PDB GUID and age before accepting exact DbgHelp names.
+
+`audit_winbindex_revisions.py` inventories every indexed x64 revision of one Windows build and, without `--list-only`, checks the downloaded images and matching PDBs against the projection symbols. This is static symbol-resolution evidence only; it does not establish ABI semantics or runtime support.
 
 ## Evidence requirements
 

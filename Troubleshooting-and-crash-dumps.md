@@ -8,6 +8,18 @@ Long-press <kbd>Ctrl</kbd>+<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> to termi
 
 For risky testing, ensure WinRE or Safe Mode is available and keep the BitLocker recovery key, a restore point or image, and the previous matching Host/DLL pair accessible.
 
+## Diagnosing opaque glass
+
+If glass renders but remains opaque, open the GUI's **Diagnostics** tab and refresh **Transparency status**. It reports:
+
+- the original interactive user's Windows transparency setting;
+- the effective `ColorizationOpaqueBlend` value and whether it came from HKCU, HKLM, or the default;
+- the current effective Windows power mode;
+- the effective `DisableGlassOnBattery` value and its source; and
+- the resulting reason transparency is enabled or suppressed.
+
+This diagnostic is read-only. It is especially useful before changing registry values because Windows transparency, opaque blend, and the battery/energy-saver policy can independently make otherwise working glass appear opaque.
+
 ## Collecting a DWM dump
 
 1. Open the elevated OpenGlass GUI.
@@ -39,4 +51,4 @@ Include:
 - the full DWM dump when a crash occurred; and
 - screenshots or recordings for visual defects.
 
-Do not report Insider or preview builds as supported-version regressions. If the compatibility dialog reports missing or ambiguous symbols, include its complete detail text and whether symbol download retry succeeded.
+For an opacity problem, also include the complete **Transparency status** result. Do not report Insider or preview builds as supported-version regressions. If the compatibility dialog reports missing or ambiguous symbols, include its complete detail text and whether symbol download retry succeeded.

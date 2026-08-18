@@ -45,7 +45,7 @@ See Microsoft's [Collecting User-Mode Dumps](https://learn.microsoft.com/en-us/w
 Include:
 
 - the exact Windows build and revision;
-- whether the Legacy or MILComp package was installed;
+- the OpenGlass version and the installed DLL's Legacy or MILComp `FileDescription` suffix;
 - complete reproduction steps;
 - relevant OpenGlass registry settings or a preset package;
 - the full DWM dump when a crash occurred; and

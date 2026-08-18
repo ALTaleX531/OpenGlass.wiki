@@ -1,6 +1,6 @@
 # OpenGlass Wiki
 
-OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. Because it hooks private DWM implementation details, select the correct package for the exact Windows build and keep recovery options available.
+OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. The unified installer selects the DLL for the detected Windows build automatically. Because OpenGlass hooks private DWM implementation details, verify exact-build compatibility and keep recovery options available.
 
 ## User documentation
 

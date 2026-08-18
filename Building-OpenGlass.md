@@ -37,22 +37,21 @@ Host and GUI are built once into `common`; each architecture receives its own `O
 
 ## Packaging
 
-Inno Setup is optional for ordinary builds. A Release or ReleaseSigned solution build creates both installers when `ISCC.exe` is available and reports a nonfatal skip when it is absent. Set `OpenGlassInstallerEnabled=false` to suppress packaging explicitly.
+Inno Setup is optional for ordinary builds. A Release or ReleaseSigned solution build creates one installer containing both architecture DLLs when `ISCC.exe` is available and reports a nonfatal skip when it is absent. The installer selects and writes only the DLL matching the detected OS build. Set `OpenGlassInstallerEnabled=false` to suppress packaging explicitly.
 
-Each successful package also creates `OpenGlassSymbols.Legacy.zip` or `OpenGlassSymbols.MILComp.zip`, containing the matching DLL, Host, and GUI PDBs.
+Each successful package also creates `OpenGlassSymbols.zip`. It stores the architecture-specific DLL PDBs as `legacy/OpenGlass.pdb` and `milcomp/OpenGlass.pdb`, with the common `OpenGlassHost.pdb` and `OpenGlassGUI.pdb` at the archive root.
 
-Build one package explicitly with:
+Build the unified installer explicitly with:
 
 ```powershell
-msbuild Scripts/OpenGlass.Packaging.proj /m /p:Configuration=Release /p:Architecture=legacy
-msbuild Scripts/OpenGlass.Packaging.proj /m /p:Configuration=Release /p:Architecture=milcomp
+msbuild Scripts/OpenGlass.Packaging.proj /m /p:Configuration=Release
 ```
 
-The two installers represent one mutually exclusive product and must combine the common binaries with only the matching architecture DLL.
+Packaging stages the two DLLs independently under `legacy` and `milcomp`, combines them with the common Host and GUI, and embeds both in `OpenGlassSetup.exe`. They remain separate build products even though they share one installer.
 
 ## ReleaseSigned
 
-Official releases use `ReleaseSigned`, which depends on the shared signing environment and uses macros that prevent signature abuse. A signed solution package preserves the original unsigned DLL, Host, and GUI, then creates both `OpenGlassSetup.<Architecture>.exe` from those unsigned files and `OpenGlassSetup.<Architecture>.Signed.exe` from the signed files. Solution packaging resolves the latest installed Windows SDK x64 `signtool.exe` when possible and otherwise falls back to `PATH`; a direct packaging invocation may set `OpenGlassSignTool` explicitly.
+Official releases use `ReleaseSigned`, which depends on the shared signing environment and uses macros that prevent signature abuse. A signed solution package preserves the original unsigned DLL, Host, and GUI, then creates unsigned `OpenGlassSetup.exe` from those unsigned files and final `OpenGlassSetup.Signed.exe` from the signed files. Solution packaging resolves the latest installed Windows SDK x64 `signtool.exe` when possible and otherwise falls back to `PATH`; a direct packaging invocation may set `OpenGlassSignTool` explicitly.
 
 Never mix `ReleaseSigned` binaries with ordinary Release binaries. A `ReleaseSigned` Host enforces Authenticode validation for its DLL and, when the Host itself has a valid signature, requires the DLL to have the same signer certificate.
 
@@ -63,19 +62,17 @@ Signing credentials, certificate-provider authentication, formal tags, and GitHu
 The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches:
 
 - pull requests run Python tests, both projection schema validators, a dual-architecture Release build, the non-injecting C++ tests, and output/source-tree checks without packaging;
-- pushes to `main` run the same verification and package both unsigned installers and symbol archives;
+- pushes to `main` run the same verification and package the unified unsigned installer and symbol archive;
 - manual runs expose a `package_artifacts` switch and package by default.
 
 Packaged runs upload one seven-day Actions artifact named `v<OpenGlassProductVersion>-unsigned`. It contains exactly:
 
 ```text
-OpenGlassSetup.Legacy.exe
-OpenGlassSetup.MILComp.exe
-OpenGlassSymbols.Legacy.zip
-OpenGlassSymbols.MILComp.zip
+OpenGlassSetup.exe
+OpenGlassSymbols.zip
 ```
 
-The workflow verifies that the delivery DLLs, Host, GUI, and installers are unsigned and that each symbol ZIP contains only the matching nonempty `OpenGlass.pdb`, `OpenGlassHost.pdb`, and `OpenGlassGUI.pdb`. The artifact name does not create a Git tag or GitHub Release. CI never runs `ReleaseSigned` or accesses signing credentials.
+The workflow verifies that both staged DLLs have the expected architecture description, that the delivery DLLs, Host, GUI, and installer are unsigned, and that the symbol ZIP contains exactly the two architecture-specific `OpenGlass.pdb` entries plus the common nonempty `OpenGlassHost.pdb` and `OpenGlassGUI.pdb`. The artifact name does not create a Git tag or GitHub Release. CI never runs `ReleaseSigned` or accesses signing credentials.
 
 ## Tests
 

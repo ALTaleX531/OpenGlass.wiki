@@ -22,10 +22,17 @@ Run `OpenGlassSetup.exe` on every supported system. The installer reads the exac
 
 Both DLLs are carried inside the installer, but only one is written to the installation directory. If Windows is upgraded across the build 28000 boundary, run the installer again so the installed DLL matches the new compositor architecture. The Legacy DLL cannot support build 28000+ because the compositor path it hooks was removed; see [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
 
-The MILComp path has been exercised on build 28000 and 28100, including virtual-desktop preview, symbol failure, download retry, and DWM recovery. These results apply only to the tested binaries. An unverified revision is not automatically supported merely because it belongs to the correct architecture family.
+The MILComp path has been exercised on build 28000, including virtual-desktop preview, symbol failure, download retry, and DWM recovery. These results apply only to the tested binaries. An unverified revision is not automatically supported merely because it belongs to the correct architecture family.
 
-## Compatibility details
+## Compatibility decisions
 
-The installer uses the OS build only to select the DWM architecture. Runtime support still depends on the exact build and revision, the projected private layouts and symbols, and the capabilities verified in the corresponding DWM binaries. An architecture match alone does not establish support for an otherwise unverified Windows revision.
+OpenGlass makes four separate compatibility decisions:
+
+1. **Installer architecture selection.** The OS build chooses the Legacy or MILComp DLL at the build 28000 boundary.
+2. **Module range.** Each `uDWM.dll` and `dwmcore.dll` schema declares its architecture range. `ModuleRegistry::Freeze` rejects versions outside that range before symbol collection or hook preparation.
+3. **Recognized build warning.** Each schema's `known_builds` list controls only the new-Windows-version warning. The warning is suppressed only when both module registries recognize their current build. Recognition is not a runtime support claim.
+4. **Exact runtime readiness.** Both modules must resolve and validate every active Required projection before either publishes slots or variables. Semantic binary evidence and real-OS testing remain separate support requirements.
+
+The installer therefore uses the OS build only to select the DWM architecture. Runtime support still depends on the exact build and revision, projected private layouts and symbols, verified hook calling contracts, and capabilities observed in the corresponding DWM binaries. An architecture match, an open-ended module range, or an entry in `known_builds` cannot establish support by itself.
 
 Use the exact build and revision reported by `winver` when checking compatibility or filing an issue. Release names are not precise enough to identify a supported binary.

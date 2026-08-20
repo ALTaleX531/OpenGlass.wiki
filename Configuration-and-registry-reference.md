@@ -59,12 +59,16 @@ Built-in Vista presets write `ColorizationColorOverride` and derive `GlassOpacit
 | `ColorizationGlassReflectionOpacity` and its Inactive/Maximized variants | DWORD | Base reflection opacity. `0xFFFFFFFE` selects automatically and `0xFFFFFFFF` reads the theme reflection opacity. |
 | `ColorizationGlassReflectionParallaxIntensity` | DWORD | Reflection parallax intensity; default 13%. |
 | `ColorizationGlassReflectionPolicy` | DWORD | Reflection targets: title bar `1<<0`, Aero Peek `1<<2`, Aero Snap `1<<3`, or `0xFFFFFFFF` everywhere possible. |
-| `BlurDeviation` | DWORD | Gaussian blur deviation in tenths; default 30 means σ=3.0. Used by the non-D3D renderer. |
-| `BlurOptimization` | DWORD | `0` speed, `1` balance, `2` quality. |
+| `BlurDeviation` | DWORD | Legacy registry name retained for compatibility; it does not name the current renderer parameter. The runtime decodes it as `BlurAmount = min(BlurDeviation / 10 × 3, 250)` for the non-D3D system-compositor backend. Default 30 therefore produces `BlurAmount` 9; 0 disables blur. The GUI exposes the rounded `BlurAmount` from 0–30 and writes the corresponding legacy encoding. |
+| `BlurOptimization` | DWORD | `CCustomBlur` optimization: `0` speed, `1` balance, `2` quality. |
 | `RoundRectRadius` | DWORD | Glass geometry radius; default 0, Windows 7 style 6. |
 | `CustomThemeMaterial` | String | Texture tiled above glass regions. |
 | `MaterialOpacity` | DWORD | Material opacity; default 0. |
-| `UseDirect3DRendering` | DWORD | Set to 1 for the D3D11 renderer with a fixed blur radius of 3. |
+| `UseDirect3DRendering` | DWORD | Set to 1 for the D3D11 renderer. It ignores `BlurDeviation` and `BlurOptimization` and uses a fixed Gaussian σ of 3 px. |
+
+`BlurDeviation` originated in Glass8, where the original blur-radius/deviation relationship and conversion were literal. A later Glass8 D2D effect chain introduced 0.5× internal downsampling, which changed the visual response and made the result appear blurrier. OpenGlass retained the same registry key and value convention for compatibility, while converting it internally to compositor `BlurAmount` with the historical ×3 mapping. The key name therefore records its compatibility lineage rather than the current renderer parameter.
+
+`CCustomBlur` mirrors the `dwmcore` system-compositor backend used for the WinRT/Win2D `GaussianBlurEffect`, whose projected property is `BlurAmount`. `BlurDeviation` survives only as the public registry compatibility name; do not interpret it as the current renderer's standard deviation. Although this backend programs `D2D1_DIRECTIONALBLURKERNEL_PROP_STANDARD_DEVIATION` internally, that private kernel does not produce the same appearance as `D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION` at the same numeric value. The GUI therefore calls the non-D3D value **Blur amount**, not σ or radius. Sampling and occlusion expansion is derived separately and is not a configurable blur value.
 
 ## Theme settings
 

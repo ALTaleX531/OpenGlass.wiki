@@ -15,7 +15,7 @@ Generated C++ is a build artifact and never a second data source.
 
 ## Schema and runtime contract
 
-All four inventories use `schema_version: 3`. Stable IDs are diagnostic labels; exact `symbol_names` values are the sole matching truth. Do not add name-only, substring, decorated-name, or first-match fallback behavior.
+All four inventories use `schema_version: 4`. Stable IDs identify logical Symbols; exact `symbol_names` values inside their selected bindings are the sole matching truth. Do not add name-only, substring, decorated-name, or first-match fallback behavior.
 
 ### Module ranges and recognized builds
 
@@ -30,7 +30,7 @@ A Layout case's `until` value is an exclusive right boundary. A final `otherwise
 
 ### Symbols, bindings, and ABI
 
-Raw Symbols must declare their exact function-pointer ABI. `BYTE*` is allowed only for instruction-pattern navigation with `usage: "code_address"`. If an ABI changes, use disjoint descriptors for the same target rather than combining incompatible complete names.
+Each logical Symbol owns one typed slot and a non-empty ordered `bindings` array. Every binding contains exact `symbol_names` and one `[min_inclusive, max_exclusive)` resolution interval. Bindings within a logical Symbol must not overlap; a version not covered by any binding makes that Symbol inactive rather than unresolved. Merge versioned entries only when their module, semantic target, kind/usage, requirement, fallback, and underlying ABI are identical. If an ABI changes, keep separate typed logical Symbols even when their intervals are mutually exclusive.
 
 The only exceptional projected ABI forms are:
 
@@ -39,9 +39,9 @@ The only exceptional projected ABI forms are:
 
 Both require an explicit source `type` and are compile-time checked. They do not permit reordered, removed, or incompatible middle arguments.
 
-Both modules resolve as one startup prerequisite: `Reset → Collect → Validate → Commit`. Neither module publishes slots or projected variables unless both validate. A version-inactive or Optional projected function needs an ABI-compatible fallback; otherwise generated code uses the typed FailFast thunk.
+Both modules resolve as one startup prerequisite: `Reset → Collect → Validate → Commit`. Neither module publishes slots or projected variables unless both validate. Required applies only when a logical Symbol has an active binding for the current version; inactive gaps do not participate in Required validation. A version-inactive or Optional projected function needs an ABI-compatible fallback; otherwise generated code uses the typed FailFast thunk.
 
-Every projected wrapper must be `inline` and contain only an `OPENGLASS_MUSTTAIL return Projection::Invoke<&Target>(...)` dispatch. A wrapper declaration is not a consumer. Every projected function needs a real runtime call site or direct typed Symbol consumer such as a Detour; remove unused wrappers and descriptors instead of making them Required startup gates.
+Every projected wrapper must be `inline` and contain only an `OPENGLASS_MUSTTAIL return Projection::Invoke<&Target>(...)` dispatch. A wrapper declaration is not a consumer. Every projected function needs a real runtime call site or direct typed Symbol consumer such as a Detour; remove unused wrappers and logical Symbols instead of making them Required startup gates.
 
 ### Layouts and field access
 
@@ -57,7 +57,7 @@ An exact function-pointer ABI does not by itself prove that a private DWM functi
 
 Audit every hooked function on the exact binary: enumerate all direct callers and intervening wrappers, identify values live across the call, follow their downstream semantic use, and eliminate infeasible paths or value-independent idioms. When a private contract is verified, preserve it with the narrowest version-specific `CustomDispatchDetour` and assembly shim. Keep replacement dispatch, the original call, and `HookRundown` release inside the preserved region.
 
-`SetMargin` is the current concrete example. Optimized `UpdateMarginsDependentOnStyle` callers reuse RCX after a short wrapper returns, so affected builds use an RCX-preserving physical dispatcher. This contract must not be generalized to other functions or builds without independent evidence.
+`SetMargin` is the current concrete example. Optimized `UpdateMarginsDependentOnStyle` callers on the affected builds reuse RCX after a short wrapper returns. OpenGlass conservatively uses the ABI-compatible RCX-preserving physical dispatcher across all supported Legacy builds, but this does not claim that earlier builds share the private contract. Do not generalize the verified contract to other functions without independent evidence.
 
 
 ## Quick symbol discovery
@@ -74,7 +74,7 @@ Symbols default to `%TEMP%\symbols`. Use `--output PATH` to override the cache a
 
 The repository provides the `$maintain-dwm-offsets` skill under `.agents/skills/maintain-dwm-offsets/`. Connect the coding agent to IDA Pro using [ida-pro-mcp](https://github.com/mrexodia/ida-pro-mcp), open the exact binary, allow auto-analysis to finish, and request the architecture, module, sample, and audit scope explicitly.
 
-The report must identify the PE/PDB sample, selected schema interval, active Required/Optional state, semantic evidence, independent cross-checks, unresolved items, proposed descriptor changes, and runtime-validation status.
+The report must identify the PE/PDB sample, logical Symbol ID, selected binding index and interval, active Required/Optional state, matched complete name and RVA, semantic evidence, independent cross-checks, unresolved items, proposed binding or typed-Symbol changes, and runtime-validation status.
 
 ## Validation commands
 
@@ -88,7 +88,7 @@ python Scripts/test_audit_symbol_resolution.py
 python Scripts/test_projection_codegen.py
 ```
 
-Use `milcomp` explicitly for the other architecture and select the appropriate `udwm` or `dwmcore` module. Supply `--id` and `--module` to query one exact Layout stable ID; omit `--id` to validate the complete selected inventory. The Layout validator preserves offset expressions, applies exclusive right boundaries, and reports `module_unsupported` outside the top-level range. The Symbol validator checks IDs, ownership, ranges, requirements, complete-name candidates, variants, and consumers. The resolution auditor verifies image/PDB GUID and age, reports whether the requested version is inside the module range, and only then evaluates exact DbgHelp names.
+Use `milcomp` explicitly for the other architecture and select the appropriate `udwm` or `dwmcore` module. Supply `--id` and `--module` to query one exact stable ID; omit `--id` to validate the complete selected inventory. The Layout validator preserves offset expressions, applies exclusive right boundaries, and reports `module_unsupported` outside the top-level range. The Symbol validator checks logical IDs, slot ownership, bindings, non-overlapping binding ranges, requirements, exact complete-name candidates, ABI separation, and consumers. The resolution auditor verifies image/PDB GUID and age, reports the selected binding for the requested version, and only then evaluates its exact DbgHelp names.
 
 `audit_winbindex_revisions.py` inventories every indexed x64 revision of one Windows build and, without `--list-only`, checks the downloaded images and matching PDBs against the projection symbols. This is static symbol-resolution evidence only; it does not establish ABI semantics or runtime support.
 

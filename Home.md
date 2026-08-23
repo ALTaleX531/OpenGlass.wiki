@@ -13,5 +13,6 @@ OpenGlass restores Aero-style glass effects by loading an architecture-specific 
 
 - [Building OpenGlass](Building-OpenGlass)
 - [Maintaining DWM projections](Maintaining-DWM-projections)
+- [Pre-resolved symbol catalog](Pre-resolved-symbol-catalog)
 
 For installation links, the concise project overview, credits, and support information, return to the [main repository](https://github.com/ALTaleX531/OpenGlass).

@@ -6,7 +6,7 @@ The GUI applies changes immediately. **Save** accepts the current registry state
 
 ## Read order and GUI write locations
 
-OpenGlass uses one system-wide effect configuration. Only the five Windows colorization base values and their Override forms are per-user.
+The official GUI and preset packages manage one system-wide effect configuration. Only the five Windows colorization base values and their Override forms are written per-user. This is a write-location policy for those official tools, not a removal of the runtime's per-user configuration support.
 
 The injected DLL accepts every documented value from either of these locations and always resolves the current session in this order:
 
@@ -23,11 +23,11 @@ The official GUI uses the following write-location policy to present one predict
 | Original interactive user's `HKEY_USERS\<SID>\SOFTWARE\Microsoft\Windows\DWM` | `ColorizationColor`, `ColorizationAfterglow`, `ColorizationColorBalance`, `ColorizationAfterglowBalance`, and `ColorizationBlurBalance`, including each Override form |
 | `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\DWM` | Every other public OpenGlass setting exposed by the GUI |
 
-This table is a placement convention used by the official GUI and preset packages, not a restriction imposed by the DLL. Conversion packs, plug-ins, and manual configurations may place any value in HKCU or HKLM and receive the same user-before-machine lookup behavior.
+This table is a placement convention used by the official GUI and preset packages, not a restriction imposed by the DLL. Transformation packs, plug-ins, and manual configurations may place any value in HKCU or HKLM and receive the same user-before-machine lookup behavior.
 
 For the five overridable Windows colorization properties, each scope contains an Override name and a base name. Their complete precedence is `HKCU Override → HKCU base → HKLM Override → HKLM base → default`. This is still an HKCU-before-HKLM rule: neither machine value can override a value supplied by the current user.
 
-When the GUI finds settings outside its recommended write location, it offers to migrate them transactionally. Migration preserves the previous effective values and backs up both hives. A failed or declined migration does not enter the editor.
+When the GUI finds settings outside its recommended write locations, it offers to migrate them transactionally. This does not deprecate HKCU configuration: the injected DLL continues to read every supported setting from HKCU before HKLM, and transformation packs may continue using either hive. Migration only canonicalizes values managed by the official GUI and preset packages, preserves the previous effective values, and backs up both hives. A failed or declined migration does not enter the editor or change the existing configuration.
 
 Missing keys use built-in defaults. Inactive and maximized variants inherit from their base key when absent. The reset button removes stored copies from both hives and returns to the inherited value or default.
 

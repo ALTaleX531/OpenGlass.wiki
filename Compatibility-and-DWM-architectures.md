@@ -18,11 +18,9 @@ One source tree builds two architecture-specific `OpenGlass.dll` files:
 | `OpenGlass.Legacy.vcxproj` | 17763 through 27999 | Legacy MIL compositor draw-stream hooks | Stable |
 | `OpenGlass.MILComp.vcxproj` | 28000 and later | Windows.UI.Composition visual hooks | Experimental |
 
-Run `OpenGlassSetup.exe` on every supported system. The installer reads the exact Windows build and installs only the matching `OpenGlass.dll`: Legacy on builds 17763 through 27999, or MILComp on build 28000 and later. There is no manual architecture choice.
+Current releases use one unified `OpenGlassSetup.exe` on every supported system. Older OpenGlass releases required users to choose a build-specific installer; that manual selection is no longer needed. The unified installer reads the exact Windows build and writes only the matching `OpenGlass.dll`: Legacy on builds 17763 through 27999, or MILComp on build 28000 and later.
 
 Both DLLs are carried inside the installer, but only one is written to the installation directory. If Windows is upgraded across the build 28000 boundary, run the installer again so the installed DLL matches the new compositor architecture. The Legacy DLL cannot support build 28000+ because the compositor path it hooks was removed; see [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
-
-The MILComp path has been exercised on build 28000, including virtual-desktop preview, symbol failure, download retry, and DWM recovery. These results apply only to the tested binaries. An unverified revision is not automatically supported merely because it belongs to the correct architecture family.
 
 ## Compatibility decisions
 

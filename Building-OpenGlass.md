@@ -79,6 +79,7 @@ The workflow verifies that both staged DLLs have the expected architecture descr
 ```powershell
 python -m unittest discover -s Scripts -p "test_*.py"
 python -m unittest discover -s .agents/skills/maintain-dwm-offsets/tests -p "test_*.py"
+python Scripts/maintain_symbol_catalog.py verify .
 python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_symbols.py . --architecture legacy
 python .agents/skills/maintain-dwm-offsets/scripts/validate_projection_symbols.py . --architecture milcomp
 msbuild OpenGlassTests/OpenGlassTests.vcxproj /m /p:Configuration=Release /p:Platform=x64

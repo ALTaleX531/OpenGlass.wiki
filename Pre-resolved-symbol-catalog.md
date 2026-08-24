@@ -75,14 +75,14 @@ Neither catalog collection nor PDB collection writes `m_resolved` or projected b
 
 ## Catalog record rules
 
-Each exact module record lists every projection Symbol active for the record's version and configuration.
+Each exact module record lists every active Required Symbol and every active Optional Symbol that resolved uniquely for the record's version and configuration.
 
-- An active Required Symbol must have status `unique` and exactly one RVA.
-- An active Optional Symbol may be `unique`, `missing`, or `ambiguous`.
-- Missing or ambiguous Optional Symbols publish their existing typed fallback.
+- An active Required Symbol must resolve uniquely and have exactly one stored name/RVA entry.
+- An active Optional Symbol with a unique result has one stored entry.
+- A missing or ambiguous Optional Symbol is omitted and uses its existing typed runtime fallback.
 - Inactive Symbols are omitted.
 - Stable IDs are stored in source records; build generation translates them to the current generated symbol indices.
-- Duplicate IDs, duplicate runtime indices, zero or out-of-image RVAs, mismatched names, and incomplete active inventories are errors.
+- Duplicate IDs, duplicate runtime indices, zero or out-of-image RVAs, mismatched names, and an omitted active Required Symbol are errors.
 - Code targets must resolve into an executable PE section. Data targets must resolve inside the image.
 
 The complete source record is validated at build time. Runtime validation repeats all cheap safety checks required before address collection: identity, table bounds, unique indices, RVA bounds, section containment, and address-class compatibility.
@@ -101,23 +101,24 @@ A catalog hit for only one module never permits partial readiness. If the other 
 
 ## Catalog production
 
-`OpenGlass/SymbolCatalogs/inventory/udwm.json` and `dwmcore.json` freeze the Winbindex target set by exact x64 PE SHA-256. `supplemental.json` records exact images absent from Winbindex, including Server 2022 build 20348 samples. Every schema-recognized module build must have a non-empty inventory; an absent exact image is an error, not empty support.
-
-Refresh inventory separately from evidence collection so moving network data cannot change the corpus target during a collection run:
+`OpenGlass/SymbolCatalogs/inventory/udwm.json` and `dwmcore.json` freeze the exact x64 Winbindex candidates for the build families assigned to each architecture. Refresh inventory separately from evidence collection so moving network data cannot change the target corpus during a collection run:
 
 ```powershell
 python Scripts/maintain_symbol_catalog.py inventory . --output-root OpenGlass/SymbolCatalogs/inventory
-python Scripts/maintain_symbol_catalog.py collect . --cache PATH_TO_CACHE --dbghelp "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\dbghelp.dll" --image-root PATH_TO_EXACT_IMAGES --missing-output missing-images.json
-python Scripts/maintain_symbol_catalog.py acquisition-plan . --missing missing-images.json --output acquisition-plan.json
+python Scripts/maintain_symbol_catalog.py collect . --cache PATH_TO_CACHE --dbghelp "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\dbghelp.dll" --missing-output missing-images.json
 python Scripts/maintain_symbol_catalog.py verify .
 python Scripts/maintain_symbol_catalog.py verify . --cache PATH_TO_CACHE --dbghelp "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\dbghelp.dll"
 ```
 
-`collect` requires an explicit Windows Debugging Tools DbgHelp. It tries the Microsoft Symbol Server first, rejects timestamp/`SizeOfImage` collisions by SHA-256, then searches every repeatable `--image-root`. PDB acquisition tries the GUID/age-keyed `.pdb` object and then the Symbol Server's compressed `.pd_` form; either form is atomically published only after GUID/age validation. Image roots are the deterministic source for Microsoft Update, ISO, offline-image, or validated-VM files unavailable under the symbol-server key. A non-empty missing-image report makes collection fail. `acquisition-plan` converts that report into deterministic exact-image, paired-PDB, KB-candidate, and supplemental-build work lists.
+`collect` requires an explicit Windows Debugging Tools DbgHelp and preserves one resolver version and SHA-256 per architecture catalog. Changing that resolver requires `--replace-resolver`, which clears every existing shard before recollecting the complete architecture catalog.
 
-The architecture `index.json` explicitly lists every module/build shard. Each shard repeats a complete record for every exact PE/PDB identity: complete matched names, full RVAs, address classes, PE/PDB/DbgHelp identities, and the active resolution contract. Records with identical or mostly identical maps remain independent. The source and generated runtime formats deliberately use no delta encoding, shared resolution sets, packed fields, or cross-revision base references; only repeated PDB basename strings share ordinary generated string storage.
+The collector downloads each frozen PE through its Microsoft symbol-server image key and rejects a returned file whose SHA-256 differs from the inventory. Those timestamp/`SizeOfImage` key collisions are committed in `inventory/symbol-server-collisions.json`. PDB acquisition tries the GUID/age-keyed `.pdb` object and then the compressed `.pd_` form; either is accepted only after CodeView identity validation. Deterministic paired-PDB unavailability and Symbol/RVA rejection are committed in `inventory/catalog-exclusions.json`. Full transient failure details are written to `--missing-output`, and failed candidates are never added to runtime shards.
 
-Collection accepts only paired PE/PDB production candidates where requested and image versions agree, the PE hash occurs exactly once in frozen inventory, every active Required Symbol resolves uniquely, and each RVA has the expected PE section class. Optional missing or ambiguous results remain explicit and use their typed runtime fallback. Output strips machine-local paths, sorts deterministically, writes atomically, and preserves unchanged timestamps.
+Static `verify` binds both classification reports to the frozen inventory and requires every candidate to appear exactly once in the runtime catalog, collision report, or exclusion report. With `--cache` and `--dbghelp`, it also replays every committed catalog record from the expected cache layout and requires byte-for-byte normalized evidence agreement.
+
+Each architecture `index.json` explicitly lists every module/build shard. Each shard repeats a complete record for every included PE/PDB identity: complete matched names, full RVAs, address classes, PE/PDB/DbgHelp identities, and the active resolution contract. Records with identical or mostly identical maps remain independent. The source and generated runtime formats deliberately use no delta encoding, shared resolution sets, packed fields, or cross-revision base references; only repeated PDB basename strings share ordinary generated string storage.
+
+Collection accepts only paired PE/PDB production candidates where requested and image versions agree, every active Required Symbol resolves uniquely, and each stored RVA has the expected PE section class. Optional Symbols are stored only when they resolve uniquely; missing or ambiguous Optional Symbols are omitted and use their typed runtime fallback. Output strips machine-local paths, sorts deterministically, writes atomically, and preserves unchanged timestamps.
 
 Resolution audit remains distinct from semantic and real-OS validation. Cataloging an exact identity does not change a projection interval or prove the injection and rendering path on that OS.
 

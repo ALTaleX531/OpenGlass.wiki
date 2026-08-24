@@ -10,6 +10,12 @@ If either module version is outside its schema's top-level range, initialization
 
 The compatibility dialog's expanded details distinguish unresolved `uDWM.dll` and `dwmcore.dll` descriptors. Symbol download or retry can repair a missing local PDB, but it cannot make a mismatched ABI or unsupported module range valid.
 
+## Symbols do not repair crashes
+
+The GUI's **Download symbols** action is only a manual fallback when OpenGlass reports that it could not download the exact public PDBs for the current `uDWM.dll` or `dwmcore.dll` automatically. It prefetches those PDBs into the symbol cache. It does not repair a DWM crash, change rendering behavior, or provide any other recovery function.
+
+If you experience a DWM crash, open an [OpenGlass GitHub issue](https://github.com/ALTaleX531/OpenGlass/issues/new) promptly and include the exact Windows build and revision plus a full dump. Reddit, Discord, and other third-party posts are not tracked as OpenGlass bug reports.
+
 ## Emergency recovery
 
 Long-press <kbd>Ctrl</kbd>+<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> to terminate DWM if the system becomes unresponsive. Windows normally restarts it.

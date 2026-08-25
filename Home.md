@@ -12,6 +12,8 @@ OpenGlass restores Aero-style glass effects by loading an architecture-specific 
 ## Developer documentation
 
 - [Building OpenGlass](Building-OpenGlass)
+- [How OpenGlass renders glass](How-OpenGlass-renders-glass)
+- [Porting OpenGlass to new Windows builds](Porting-OpenGlass-to-new-Windows-builds)
 - [Maintaining DWM projections](Maintaining-DWM-projections)
 - [Pre-resolved symbol catalog](Pre-resolved-symbol-catalog)
 

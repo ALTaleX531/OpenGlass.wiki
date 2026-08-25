@@ -13,6 +13,12 @@ OpenGlass/ProjectionSchemas/milcomp/dwmcore.json
 
 Generated C++ is a build artifact and never a second data source.
 
+## Core projection design principles
+
+1. **Zero-cost runtime metadata dispatch.** Version selection, descriptor validation, and Symbol/Layout resolution happen during startup. After `Freeze` and commit, hot-path field access is a typed offset load plus address calculation, and projected calls dispatch through the already selected typed slot. Normal rendering must not rescan cases, parse metadata, allocate, lock, or perform registry/symbol work.
+2. **Write once, use everywhere, with type safety.** Declare each private field, function, variable, or vtable slot once in the architecture schema. Code generation produces the typed handle or wrapper used by every consumer and version binding. Call sites do not repeat offsets, names, casts, or ABI declarations; incompatible function ABIs remain separate typed logical Symbols and fail at build or validation time instead of becoming unchecked runtime calls.
+3. **Structured and maintainable.** Logical IDs, typed Symbols, ordered non-overlapping bindings, bounded Layout cases, fallbacks, and evidence notes make version differences explicit data rather than scattered conditionals. Architecture inventories remain independent, generated files remain disposable, and a maintainer can audit one item without reconstructing an informal table from handler code.
+
 ## Schema and runtime contract
 
 All four inventories use `schema_version: 4`. Stable IDs identify logical Symbols; exact `symbol_names` values inside their selected bindings are the sole matching truth. Do not add name-only, substring, decorated-name, or first-match fallback behavior.

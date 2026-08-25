@@ -361,6 +361,7 @@ Before calling a new renderer usable, verify:
 
 ## Related documentation
 
+- [DWM frame pipeline](DWM-frame-pipeline)
 - [Porting OpenGlass to new Windows builds](Porting-OpenGlass-to-new-Windows-builds)
 - [Compatibility and DWM architectures](Compatibility-and-DWM-architectures)
 - [Maintaining DWM projections](Maintaining-DWM-projections)

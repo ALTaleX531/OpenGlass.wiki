@@ -6,7 +6,7 @@ The central rule is:
 
 > Preserve the intended visual behavior and safety contract, not a historical hook, class name, instruction sequence, or object layout.
 
-This page describes the general adaptation process. For the glass-specific client/server model and a practical implementation path, start with [How OpenGlass renders glass](How-OpenGlass-renders-glass). Exact projection formats and commands are documented in [Maintaining DWM projections](Maintaining-DWM-projections); current architecture ranges and installer selection are documented in [Compatibility and DWM architectures](Compatibility-and-DWM-architectures).
+This page describes the general adaptation process. For the glass-specific client/server model and a practical implementation path, start with [How OpenGlass renders glass](How-OpenGlass-renders-glass), then use [DWM frame pipeline](DWM-frame-pipeline) to trace dirty, occlusion, and rendering stages. Exact projection formats and commands are documented in [Maintaining DWM projections](Maintaining-DWM-projections); current architecture ranges and installer selection are documented in [Compatibility and DWM architectures](Compatibility-and-DWM-architectures).
 
 ## Compatibility is a set of independent facts
 
@@ -254,6 +254,7 @@ This record should let a future maintainer repeat the reasoning without trusting
 ## Related documentation
 
 - [How OpenGlass renders glass](How-OpenGlass-renders-glass)
+- [DWM frame pipeline](DWM-frame-pipeline)
 - [Compatibility and DWM architectures](Compatibility-and-DWM-architectures)
 - [Maintaining DWM projections](Maintaining-DWM-projections)
 - [Pre-resolved symbol catalog](Pre-resolved-symbol-catalog)

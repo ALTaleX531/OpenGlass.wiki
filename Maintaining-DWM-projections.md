@@ -78,9 +78,29 @@ Symbols default to `%TEMP%\symbols`. Use `--output PATH` to override the cache a
 
 ## Agent-assisted audit
 
-The repository provides the `$maintain-dwm-offsets` skill under `.agents/skills/maintain-dwm-offsets/`. Connect the coding agent to IDA Pro using [ida-pro-mcp](https://github.com/mrexodia/ida-pro-mcp), open the exact binary, allow auto-analysis to finish, and request the architecture, module, sample, and audit scope explicitly.
+The repository provides the [`$maintain-dwm-offsets` skill](https://github.com/ALTaleX531/OpenGlass/blob/main/.agents/skills/maintain-dwm-offsets/SKILL.md). Connect the coding agent to IDA Pro using [ida-pro-mcp](https://github.com/mrexodia/ida-pro-mcp), and specify the architecture, module, exact sample, and audit scope. Use the connected tool schemas as the API authority; client-side tool prefixes may differ.
 
-The report must identify the PE/PDB sample, logical Symbol ID, selected binding index and interval, active Required/Optional state, matched complete name and RVA, semantic evidence, independent cross-checks, unresolved items, proposed binding or typed-Symbol changes, and runtime-validation status.
+### Explicit database sessions
+
+The updated MCP API routes analysis through a `database` session ID returned by `idb_open`. An active IDA window is not an implicit target, and global instance selection is no longer the routing mechanism.
+
+1. Call `idb_list({})` and match the exact input path. A discovered GUI entry can have an empty `session_id` and `adopted: false`; it cannot be queried until adopted.
+2. For an existing GUI database, call `idb_open` with its reported `input_path`, `mode: "prefer_gui"`, `run_auto_analysis: false`, `build_caches: false`, and `init_hexrays: false`. Preserve a reported `.i64` path rather than substituting a similarly named DLL. Check the result and retain the returned session ID.
+3. Call `server_health` with that `database` ID to verify the input path, module, image base, and readiness. Use `survey_binary` with `detail_level: "minimal"` as the first binary-analysis query, then verify its sample hash against the paired PE/PDB evidence.
+4. Pass the same verified `database` ID on every subsequent query. Recheck identity when switching samples, reconnecting, or recovering from a stale session. Never fall back to an empty ID or whichever GUI is active.
+5. Keep work on different samples serialized. Explicit IDs prevent ambiguous routing but do not change the repository's audit and session-ownership rules.
+
+For a raw PE that needs initial analysis, preserve the original and open a disposable working copy with `mode: "force_headless"`. Enable automatic analysis, cache building, and Hex-Rays initialization for that task-owned sample. For an existing IDB, use the available analysis without silently rerunning warmup or modifying the database.
+
+### Read-only queries and cleanup
+
+Use narrow function queries, decompilation, disassembly, and cross-references to establish semantics. Inspect per-item errors and truncation indicators, and follow pagination before claiming that all callers were checked. If IDAPython is needed, `py_eval` retains locals by default; use `new_locals: true` for a self-contained audit snippet and import its dependencies explicitly.
+
+Do not rename, annotate, apply types, patch, or save an IDB during an audit-only request. Leave pre-existing user sessions open. Close only task-created sessions with `idb_close({database: session_id, save: false})`; this terminates an owned worker without saving the database.
+
+The repository's [IDA MCP workflow](https://github.com/ALTaleX531/OpenGlass/blob/main/.agents/skills/maintain-dwm-offsets/references/ida-workflow.md) contains the full capability map, ownership rules, and private hook-contract audit procedure.
+
+The report must identify the exact PE/PDB sample, architecture, selected Layout entry or Symbol binding and interval, semantic evidence, independent cross-checks, unresolved items, proposed changes, and runtime-validation status. Symbol results must also record the active Required/Optional state, exact complete name, and RVA. Successful tool calls alone do not establish compatibility.
 
 ## Validation commands
 

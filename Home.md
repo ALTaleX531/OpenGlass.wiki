@@ -1,6 +1,8 @@
 # OpenGlass Wiki
 
-OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. The unified installer selects the DLL for the detected Windows build automatically. Because OpenGlass hooks private DWM implementation details, verify exact-build compatibility and keep recovery options available.
+OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. The installer picks the right DLL for your Windows build automatically. Because OpenGlass hooks private DWM internals, check that your exact build is supported and keep a way to recover.
+
+Windows 11 26H2 is supported starting with OpenGlass 3.0.2.3749. [Compatibility and DWM architectures](Compatibility-and-DWM-architectures) lists the supported versions and explains the difference between Legacy and MILComp.
 
 ## User documentation
 
@@ -18,4 +20,4 @@ OpenGlass restores Aero-style glass effects by loading an architecture-specific 
 - [Maintaining DWM projections](Maintaining-DWM-projections)
 - [Pre-resolved symbol catalog](Pre-resolved-symbol-catalog)
 
-For installation links, the concise project overview, credits, and support information, return to the [main repository](https://github.com/ALTaleX531/OpenGlass).
+The [main repository](https://github.com/ALTaleX531/OpenGlass) has download links, a short project overview, credits, and support information.

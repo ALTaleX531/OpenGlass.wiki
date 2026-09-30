@@ -2,12 +2,26 @@
 
 ## Supported versions
 
-- Windows 10 build 17763 (1809) through build 19045 (22H2)
-- Windows 11 builds below 28000 with the Legacy DWM architecture
-- Windows 11 builds 28000 and later with the experimental MILComp DWM architecture
-- Windows Server 2022
+| Windows version | OS build | OpenGlass implementation | Status |
+| --- | --- | --- | --- |
+| Windows 10 1809–22H2 | 17763–19045 | Legacy | Stable |
+| Windows 11 21H2, 22H2, 23H2 | 22000, 22621, 22631 | Legacy | Stable |
+| Windows 11 24H2, 25H2 | 26100, 26200 | Legacy | Stable |
+| Windows 11 26H2 | 26300 | Legacy | Stable |
+| Windows 11 26H1 | 28000 | MILComp | Experimental |
+| Windows Server 2022 | 20348 | Legacy | Supported |
 
-Only Windows builds from the General Availability channel are supported. Canary, Dev, Beta, Release Preview, and Windows Server versions other than 2022 are unsupported. Running OpenGlass on an unsupported build can crash DWM.
+OpenGlass 3.0.2.3749 adds official support for Windows 11 26H2 and fixes the inactive window border regression reported after KB5124010 ([issue #367](https://github.com/ALTaleX531/OpenGlass/issues/367)).
+
+MILComp remains experimental because some features are not yet implemented; the [configuration reference](Configuration-and-registry-reference) notes which settings it does not fully support.
+
+Only the General Availability versions above are supported. Windows Insider builds, other prerelease versions, and Windows Server versions other than 2022 are unsupported, and running OpenGlass on them can crash DWM.
+
+### Windows 11 release names and build trains
+
+Release names don't follow the order of the compositor architectures: 26H2 uses build 26300, while 26H1 uses build 28000. 24H2, 25H2, and 26H2 follow the Legacy path, and 26H1 follows MILComp. Microsoft's [Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) lists the OS builds and servicing updates for each release.
+
+The OS version and a DWM DLL's file version can differ. Report the OS build shown by `winver`; projection maintenance uses each DWM DLL's own file version.
 
 ## Installer and DWM architectures
 
@@ -18,19 +32,19 @@ One source tree builds two architecture-specific `OpenGlass.dll` files:
 | `OpenGlass.Legacy.vcxproj` | 17763 through 27999 | Legacy MIL compositor draw-stream hooks | Stable |
 | `OpenGlass.MILComp.vcxproj` | 28000 and later | Windows.UI.Composition visual hooks | Experimental |
 
-Current releases use one unified `OpenGlassSetup.exe` on every supported system. Older OpenGlass releases required users to choose a build-specific installer; that manual selection is no longer needed. The unified installer reads the exact Windows build and writes only the matching `OpenGlass.dll`: Legacy on builds 17763 through 27999, or MILComp on build 28000 and later.
+The installer reads the Windows build and installs only the matching `OpenGlass.dll`: Legacy for builds 17763 through 27999, MILComp for build 28000 and later. Falling inside one of these ranges does not mean every build in it is supported.
 
-Both DLLs are carried inside the installer, but only one is written to the installation directory. If Windows is upgraded across the build 28000 boundary, run the installer again so the installed DLL matches the new compositor architecture. The Legacy DLL cannot support build 28000+ because the compositor path it hooks was removed; see [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
+If Windows is upgraded across the build 28000 boundary, run the installer again to get the matching DLL. Legacy's compositor hooks are not available on the MILComp path (see [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260)).
 
 ## Compatibility decisions
 
 OpenGlass makes four separate compatibility decisions:
 
-1. **Installer architecture selection.** The OS build chooses the Legacy or MILComp DLL at the build 28000 boundary.
-2. **Module range.** Each `uDWM.dll` and `dwmcore.dll` schema declares its architecture range. `ModuleRegistry::Freeze` rejects versions outside that range before symbol collection or hook preparation.
-3. **Recognized build warning.** Each schema's `known_builds` list controls only the new-Windows-version warning. The warning is suppressed only when both module registries recognize their current build. Recognition is not a runtime support claim.
-4. **Exact runtime readiness.** Both modules must resolve and validate every active Required projection before either publishes slots or variables. Semantic binary evidence and real-OS testing remain separate support requirements.
+1. **Installer architecture selection.** The OS build selects the Legacy or MILComp DLL, with the switch at build 28000.
+2. **Module range.** Each `uDWM.dll` and `dwmcore.dll` schema declares its architecture's version range, and `ModuleRegistry::Freeze` rejects versions outside it before symbol collection or hook preparation.
+3. **Recognized build warning.** A schema's `known_builds` list controls only the new-Windows-version warning, which is suppressed only when both module registries recognize their current build. Recognition does not mean the build is supported.
+4. **Exact runtime readiness.** Both modules must resolve and validate every active Required projection before either publishes its slots or variables. Support additionally requires semantic evidence from the binaries and testing on the real OS.
 
-The installer therefore uses the OS build only to select the DWM architecture. Runtime support still depends on the exact build and revision, projected private layouts and symbols, verified hook calling contracts, and capabilities observed in the corresponding DWM binaries. An architecture match, an open-ended module range, or an entry in `known_builds` cannot establish support by itself.
+In other words, the installer uses the OS build only to pick the DWM architecture. Whether OpenGlass actually works depends on the exact build and revision, the projected private layouts and symbols, verified hook calling contracts, and the capabilities of the corresponding DWM binaries. An architecture match, an open-ended module range, or a `known_builds` entry is never enough to establish support on its own.
 
-Use the exact build and revision reported by `winver` when checking compatibility or filing an issue. Release names are not precise enough to identify a supported binary.
+When checking compatibility or filing an issue, use the exact build and revision shown by `winver`; release names are too imprecise to identify a supported binary.

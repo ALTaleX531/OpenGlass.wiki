@@ -1,6 +1,6 @@
 # DWM frame pipeline
 
-This page describes the part of the Desktop Window Manager frame pipeline that matters when implementing backdrop glass. Names and object layouts change between Windows generations, but the ordering remains recognizable:
+This page traces the Desktop Window Manager stages that matter for backdrop glass, using the exact historical samples listed under [Reference evidence](#reference-evidence). The function names and layouts here are examples, not declarations that hold for every build. The recurring sequence is:
 
 1. apply pending MIL/DirectComposition resource and property updates;
 2. traverse the visual tree in PreCompute and assemble a dirty-region set;
@@ -9,7 +9,7 @@ This page describes the part of the Desktop Window Manager frame pipeline that m
 5. render each unoccluded dirty region through `RenderDirtyRegion` and `DrawVisualTree` into the selected target;
 6. present the updated desktop surface.
 
-OpenGlass needs to participate in stages 2 through 5. A custom shader alone cannot make backdrop glass correct: the dirty and occlusion stages decide whether the source pixels required by that shader are updated or discarded before the draw begins.
+OpenGlass captures marker state during resource updates and takes part in stages 2 through 5. Dirty and occlusion processing decide whether the shader's source pixels are updated or discarded before drawing.
 
 ## Pipeline overview
 
@@ -29,9 +29,9 @@ flowchart TD
     L --> M[EndFrame and present]
 ```
 
-The exact owner of each step differs. Windows 7 keeps much of the sequence inside `CDrawingContext::Render`; Windows 10 separates visual-tree cleaning, target-specific `RenderDirtyRegion`, overlay/direct-flip decisions, and final drawing. The conceptual boundaries are more durable than any one function name.
+Which component owns each step differs by build. Windows 7 keeps much of the sequence inside `CDrawingContext::Render`, while Windows 10 separates visual-tree cleaning, target-specific `RenderDirtyRegion`, overlay/direct-flip decisions, and final drawing. The conceptual boundaries outlast any single function name.
 
-The `BeginFrame` boundary is target- and generation-specific. In the Windows 7-era path, the target begins the frame before `CDrawingContext::Render` performs PreCompute and occlusion. In the Windows 10 path examined here, tree cleaning/PreCompute is separated into `PreRender`, while `BeginFrame` selects the target immediately before target-specific `RenderDirtyRegion`. The invariant is that actual drawing occurs only after the target is selected and the dirty/occlusion data needed by that draw has been prepared.
+Where `BeginFrame` falls depends on the target and the Windows generation. In the Windows 7-era path, the target begins the frame before `CDrawingContext::Render` performs PreCompute and occlusion. In the Windows 10 path examined here, tree cleaning and PreCompute are split out into `PreRender`, and `BeginFrame` selects the target immediately before the target-specific `RenderDirtyRegion`. The invariant is that actual drawing happens only after the target has been selected and the dirty and occlusion data that the draw needs has been prepared.
 
 ## 1. Apply control-side updates
 
@@ -39,11 +39,11 @@ uDWM and DirectComposition are the logical control side. They create resources a
 
 In the Windows 7-era implementation, `CCrossThreadComposition::OnBeginComposition` obtains pending batches and calls `ProcessBatches`. `CComposition::ProcessCommandBatch` dispatches each command to the corresponding resource update routine. Functions such as `CCombinedGeometry::ProcessUpdate`, brush updates, transform updates, and render-data updates mutate the server-side MIL objects.
 
-In the Windows 10 implementation, `CComposition::ProcessCommandBatch` similarly validates a batch and dispatches messages through `ProcessMessage` to the target resources. The class hierarchy and packet format are larger, but the responsibility is unchanged.
+In Windows 10, `CComposition::ProcessCommandBatch` similarly validates a batch and dispatches messages through `ProcessMessage` to the target resources. The class hierarchy and packet format are larger, but the responsibility is the same.
 
-In the examined Windows 11 25H2 sample, the command surface has grown substantially: `CGlobalComposition::ProcessMessage` is the large resource-command dispatcher, while `CComposition::UpdateAnimateResources` advances animated state. The implementation has changed, but retained object updates still precede tree cleaning and target rendering.
+In the Windows 11 25H2 sample examined, the command surface has grown substantially: `CGlobalComposition::ProcessMessage` is the large resource-command dispatcher, and `CComposition::UpdateAnimateResources` advances animated state. The implementation has changed, but retained-object updates still come before tree cleaning and target rendering.
 
-Animated values are a separate source of per-frame change. On the Windows 7-era sample, `CComposition::Render` calls the schedule manager and `UpdateAnimateResources` before rendering targets. Modern builds retain equivalent animation/property advancement even when the function boundaries differ.
+Animated values are a separate source of per-frame change. In the Windows 7-era sample, `CComposition::Render` calls the schedule manager and `UpdateAnimateResources` before rendering the targets. Modern builds keep an equivalent animation and property advancement step, even though the function boundaries differ.
 
 The important distinction is:
 
@@ -51,7 +51,7 @@ The important distinction is:
 - **rendering** consumes the resulting graph;
 - **dirty propagation** connects the two by recording which previous pixels are no longer valid.
 
-A property update that does not cause the correct visual or subtree to become dirty can leave a perfectly valid resource graph with stale output on screen.
+A property update that fails to mark the right visual or subtree dirty can leave a perfectly valid resource graph with stale output on screen.
 
 ## 2. PreCompute: turn visual changes into dirty regions
 
@@ -69,7 +69,7 @@ The Windows 7-era `CPreComputeContext::PreCompute` sequence is explicit:
 
 `CPreComputeContext::AddToDirtyRegion` reads the current transform, converts local bounds to target space, and forwards the result to `CDirtyRegion2::Add`. `CDirtyRegion2::_Add` can intersect, union, annotate, and compare the cost of separate rectangles against the overhead of their union.
 
-The Windows 10 path makes the final optimization boundary particularly clear. `CLegacyRenderTarget::PreRender` calls `CDesktopTree::CleanTree`, which reaches `CVisualTree::PreCompute`. That function:
+The Windows 10 path makes the final optimization boundary especially clear. `CLegacyRenderTarget::PreRender` calls `CDesktopTree::CleanTree`, which reaches `CVisualTree::PreCompute`. That function:
 
 - initializes `CDirtyRegion`;
 - calls `CPreComputeContext::PreCompute`;
@@ -77,15 +77,15 @@ The Windows 10 path makes the final optimization boundary particularly clear. `C
 - calls `CDirtyRegion::Optimize`;
 - stores the resulting optimized collection for target rendering.
 
-Windows 11 25H2 reorganizes this stage again. `CComposition::CleanTrees` coordinates all affected trees, calls `CVisualTree::BeginPreCompute`, constructs a `CPreComputeContext`, and runs `CPreComputeContext::PreCompute` for each tree. Dirty state is represented by `CTreeDirty`; visual methods such as `AddBoundsToDirtyRegion` and subtree-context methods add transformed rectangles. The old single `CVisualTree::PreCompute` entry is no longer the useful top-level anchor, but the retained-tree traversal and dirty-collection responsibility remain.
+Windows 11 25H2 reorganizes this stage again. `CComposition::CleanTrees` coordinates all affected trees, calls `CVisualTree::BeginPreCompute`, constructs a `CPreComputeContext`, and runs `CPreComputeContext::PreCompute` for each tree. Dirty state is represented by `CTreeDirty`, and visual methods such as `AddBoundsToDirtyRegion`, together with subtree-context methods, add the transformed rectangles. The old single `CVisualTree::PreCompute` entry is no longer a useful top-level anchor, but the retained-tree traversal and dirty collection are still there.
 
 PreCompute does not decide what is visible. It answers a different question: **which target-space pixels might have changed because the retained tree changed?**
 
 ## 3. Dirty-region optimization and where expansion belongs
 
-A frame rarely needs one full-screen rectangle. DWM maintains a collection so unrelated changes can remain separate. Too many tiny rectangles increase traversal, command, and presentation overhead; one large union redraws unchanged pixels. `CDirtyRegion::Optimize`/`CDirtyRegion2::Union` balances those costs and merges regions when the estimated overhead favors it.
+A frame rarely needs a single full-screen rectangle, so DWM keeps a collection that lets unrelated changes stay separate. Too many tiny rectangles add traversal, command, and presentation overhead, while one large union redraws unchanged pixels. `CDirtyRegion::Optimize`/`CDirtyRegion2::Union` balances those costs and merges regions when the estimated overhead favors it.
 
-Backdrop blur complicates the bounds. A glass pixel samples pixels around it, so a nominal dirty rectangle is too small by the sampling radius. If a changed object lies just outside the glass rectangle but inside the blur kernel, the glass output still changes.
+Backdrop blur complicates the bounds. A glass pixel samples the pixels around it, so a nominal dirty rectangle is too small by the sampling radius: if a changed object lies just outside the glass rectangle but inside the blur kernel, the glass output still changes.
 
 A correct glass integration expands dirty rectangles with these rules:
 
@@ -96,17 +96,17 @@ A correct glass integration expands dirty rectangles with these rules:
 - preserve target-specific transforms, DPI, rotation, and supersampling;
 - do not replace the collection with an unconditional full-screen dirty region.
 
-The best expansion point is normally at, or immediately around, the final dirty-rectangle optimization boundary before `RenderDirtyRegion` consumes the set. Expanding before optimization lets overlapping samples collapse into fewer rectangles. Expanding an already optimized span can also work, but overlapping results should be re-integrated or the renderer may draw the same area repeatedly.
+The best place to expand is normally at, or just around, the final dirty-rectangle optimization boundary, before `RenderDirtyRegion` consumes the set. Expanding before optimization lets overlapping samples collapse into fewer rectangles. Expanding an already optimized span can also work, but the overlapping results should be re-integrated, or the renderer may draw the same area repeatedly.
 
-Windows 11 25H2 exposes this boundary through `CTargetDirtyBase<8>::AddDirtyRegionAndCalcOcclusion`. It copies existing target rectangles and the new `CTreeDirty` rectangles into `CMergedRectBase<8>`, calls `Optimize`, calculates occlusion over the merged span, then asks `CTreeDirty::GetOptimizedRect` for each occlusion-adjusted result and accumulates the surviving target rectangles. This is concrete evidence that dirty merging, occlusion, and target-specific dirty storage are one coordinated pipeline rather than independent fixes.
+Windows 11 25H2 exposes this boundary through `CTargetDirtyBase<8>::AddDirtyRegionAndCalcOcclusion`. It copies the existing target rectangles and the new `CTreeDirty` rectangles into `CMergedRectBase<8>`, calls `Optimize`, calculates occlusion over the merged span, then asks `CTreeDirty::GetOptimizedRect` for each occlusion-adjusted result and accumulates the surviving target rectangles. This is concrete evidence that dirty merging, occlusion, and target-specific dirty storage form one coordinated pipeline, not independent fixes.
 
 Expanding only the clip passed to `DrawVisualTree` is too late if occlusion has already removed backdrop contributors. Expanding only the glass geometry is also insufficient when content behind stationary glass changes.
 
-OpenGlass uses `GlassKernel::GetBlurExpansion` and architecture-specific `GlassIntegrity` hooks to carry this requirement into modern dirty and occlusion paths. The exact hook can move, but the invariant does not: **the final regions presented to occlusion must already include the blur sampling expansion; overlaps introduced by expansion should be integrated before drawing.**
+OpenGlass uses `GlassKernel::GetBlurExpansion` and architecture-specific `GlassIntegrity` hooks to carry this requirement into the modern dirty and occlusion paths. The exact hook can move, but the invariant does not: **the final regions presented to occlusion must already include the blur sampling expansion; overlaps introduced by expansion should be integrated before drawing.**
 
 ## 4. Occlusion: a simulated draw
 
-Occlusion is another visual-tree traversal, but it does not normally emit GPU pixels. It asks each visual or render resource what it would cover if drawn, while maintaining transform, clip, opacity, Z/depth, and dirty bounds.
+Occlusion is another visual-tree traversal, but it does not normally produce GPU pixels. It asks each visual or render resource what it would cover if drawn, while tracking transform, clip, opacity, Z/depth, and dirty bounds.
 
 The Windows 7-era implementation makes the simulation literal:
 
@@ -119,13 +119,13 @@ The Windows 7-era implementation makes the simulation literal:
 
 This is why "simulated drawing" is the useful mental model: the same retained render data is replayed against a context whose draw methods collect coverage.
 
-The modern Windows 10 implementation changes the interfaces but keeps the idea. `COcclusionContext::Compute` walks the `CVisualTree`; `CVisual::CollectOcclusion`, `CWindowNode::CollectOcclusion`, and resource methods such as `CBrush::AddOcclusionInformation` describe what would cover the current dirty region. Overlay candidates and composition surfaces are evaluated in the same broad phase.
+The Windows 10 implementation changes the interfaces but keeps the idea. `COcclusionContext::Compute` walks the `CVisualTree`, and `CVisual::CollectOcclusion`, `CWindowNode::CollectOcclusion`, and resource methods such as `CBrush::AddOcclusionInformation` describe what would cover the current dirty region. Overlay candidates and composition surfaces are evaluated in the same broad phase.
 
-Windows 11 25H2 confirms the modern model more directly. `COcclusionContext::Compute` still walks the visual tree and coordinates overlay collection, while `CVisual::CollectOcclusion` calls `CRenderData::AddOcclusionInformation` or `CBrush::AddOcclusionInformation` rather than replaying legacy render data through an `IDrawingContext`. `CTargetDirtyBase<8>::AddDirtyRegionAndCalcOcclusion` supplies the merged dirty span to this calculation. The implementation is no longer literally the Windows 7 drawing interface, but each resource is still asked to describe the coverage it would contribute during a real draw.
+Windows 11 25H2 confirms the modern model more directly. `COcclusionContext::Compute` still walks the visual tree and coordinates overlay collection, while `CVisual::CollectOcclusion` calls `CRenderData::AddOcclusionInformation` or `CBrush::AddOcclusionInformation` instead of replaying legacy render data through an `IDrawingContext`. `CTargetDirtyBase<8>::AddDirtyRegionAndCalcOcclusion` supplies the merged dirty span to this calculation. It is no longer literally the Windows 7 drawing interface, but each resource is still asked to describe the coverage it would contribute during a real draw.
 
 ### Why glass is collected here
 
-Glass is visually in front but depends on pixels behind it. Treating it as an ordinary opaque occluder prevents its backdrop from being rendered. Disabling all occlusion preserves correctness but wastes substantial work.
+Glass is visually in front but depends on the pixels behind it. Treating it as an ordinary opaque occluder keeps its backdrop from being rendered, and disabling all occlusion is correct but wastes a great deal of work.
 
 The occlusion traversal already has the information glass needs:
 
@@ -138,11 +138,11 @@ The occlusion traversal already has the information glass needs:
 
 OpenGlass therefore records marked glass geometry during this simulated draw and builds a depth-aware glass coverage set. Ordinary occlusion remains enabled outside regions that can contribute to visible glass.
 
-This is also where the abandoned `ShapeVisual` prototype failed. `ShapeVisual` did not override the virtual `CVisual::CollectOcclusion`, so its vtable reached the empty base implementation and contributed no shape coverage. Implementing the missing path required recovering the private shape through a large object graph, which created too much version-sensitive Layout surface.
+This is also where the abandoned `ShapeVisual` prototype failed. `ShapeVisual` did not override the virtual `CVisual::CollectOcclusion`, so its vtable reached the empty base implementation and contributed no shape coverage. Implementing the missing path meant recovering the private shape through a large object graph, which added too much version-sensitive Layout surface.
 
 ## 5. RenderDirtyRegion: consume the prepared frame
 
-After dirty and occlusion data are ready, a render target begins a frame and draws only the required target regions.
+The render target consumes the prepared dirty and occlusion data while drawing the required regions. `BeginFrame` can come before some of that preparation, as the Windows 7 sequence below shows.
 
 On Windows 7, `CHwndRenderTarget::Render` obtains a `CDrawingContext`, begins the frame, and calls `CDrawingContext::Render`. That function performs PreCompute, obtains the dirty-region collection, calculates occlusion for each relevant rectangle, obtains the unoccluded dirty rectangle, copies front/back-buffer content when needed, and calls `CDrawingContext::DrawVisualTree`.
 
@@ -154,11 +154,11 @@ On Windows 10, the responsibilities are split:
 4. `DrawVisualTree` traverses the renderable subtree using the dirty bounds and `COcclusionContext` and emits the actual D2D/D3D work.
 5. `EndFrame` and the render-target manager decide whether presentation is required.
 
-In the examined 19041.3693 sample, `CLegacyRenderTarget::RenderDirtyRegion` calls `CDirtyRegion::GetUnOccludedDirtyRect` before `CDrawingContext::DrawVisualTree`. `CDDisplayRenderTarget::RenderDirtyRegion` has the same high-level relationship while adding modern display-swap-chain, HDR, and overlay handling.
+In the 19041.3693 sample examined, `CLegacyRenderTarget::RenderDirtyRegion` calls `CDirtyRegion::GetUnOccludedDirtyRect` before `CDrawingContext::DrawVisualTree`. `CDDisplayRenderTarget::RenderDirtyRegion` has the same high-level relationship while adding modern display-swap-chain, HDR, and overlay handling.
 
-Windows 11 25H2 moves more state into target-owned dirty objects. `CLegacyRenderTarget::RenderDirtyRegion` no longer receives a `CDirtyRegion` parameter; it obtains the `COcclusionContext` from `CMonitorDirty`, performs another bounded `CMergedRectBase<8>::Optimize` where required, pushes the current device target, and calls the expanded `CDrawingContext::DrawVisualTree` interface. `CLegacyRenderTarget::Render` still brackets this with `BeginFrame` and `EndFrame`. The desktop-display target has its own `CDDisplayRenderTarget::RenderDirtyRegion`, reinforcing that target selection and target-specific dirty processing must be audited together.
+Windows 11 25H2 moves more state into target-owned dirty objects. `CLegacyRenderTarget::RenderDirtyRegion` no longer receives a `CDirtyRegion` parameter; it obtains the `COcclusionContext` from `CMonitorDirty`, performs another bounded `CMergedRectBase<8>::Optimize` where required, pushes the current device target, and calls the expanded `CDrawingContext::DrawVisualTree` interface. `CLegacyRenderTarget::Render` still brackets this with `BeginFrame` and `EndFrame`. The desktop-display target has its own `CDDisplayRenderTarget::RenderDirtyRegion`, which reinforces that target selection and target-specific dirty processing must be audited together.
 
-This stage is attractive for custom rendering because the current target is known. It is also late: dirty and occlusion inputs have already been prepared. A hook here can use the selected D2D/D3D target, but it cannot repair missing backdrop work unless earlier pipeline stages were integrated correctly.
+This stage is attractive for custom rendering because the current target is known, but it is also late: the dirty and occlusion inputs have already been prepared. A hook here can use the selected D2D/D3D target, but it cannot repair missing backdrop work unless the earlier pipeline stages were integrated correctly.
 
 ## 6. DrawVisualTree: actual rendering
 
@@ -185,7 +185,7 @@ See [How OpenGlass renders glass](How-OpenGlass-renders-glass) for those archite
 | DrawVisualTree/resource draw | Execute custom D2D/D3D rendering for a recognized marker | Globally hook every draw without target/visual scoping |
 | Present | Measure/present completed work | Insert geometry-dependent backdrop effects |
 
-The strongest implementation usually has one small responsibility at several stages rather than one large hook attempting to reconstruct the entire frame late.
+The strongest implementations usually give each of several stages one small responsibility, rather than using one large hook that tries to reconstruct the entire frame late.
 
 ## Debugging the pipeline on an unknown build
 
@@ -202,11 +202,11 @@ A practical investigation order is:
 9. Locate the call to `DrawVisualTree` and the resource draw used by the marker.
 10. Test HDR, overlays, thumbnails, remote/capture targets, multiple displays, and device loss before treating one path as universal.
 
-Do not assume a function is the desktop path merely because it exposes an `ID2D1DeviceContext`. Intermediate, thumbnail, capture, and remote targets use many of the same interfaces.
+Don't assume a function is the desktop path just because it exposes an `ID2D1DeviceContext`: intermediate, thumbnail, capture, and remote targets use many of the same interfaces.
 
 ## Reference evidence
 
-This document was cross-checked read-only against three named dwmcore IDA databases:
+The recorded read-only analysis used these three dwmcore samples:
 
 | Sample | SHA-256 | Decisive functions |
 | --- | --- | --- |
@@ -214,7 +214,7 @@ This document was cross-checked read-only against three named dwmcore IDA databa
 | Windows 10 22H2 `dwmcore.dll` 10.0.19041.3693 | `44a113c5f308f726de0a537607fc1ad5bca4f971280b34b5d830d80302437d31` | `CComposition::ProcessCommandBatch` `0x1800ADCE0`; `CVisualTree::CleanTree` `0x18009A380`; `CVisualTree::PreCompute` `0x180099148`; `COcclusionContext::Compute` `0x180081884`; `CLegacyRenderTarget::RenderDirtyRegion` `0x18009BCF8`; `CDrawingContext::DrawVisualTree` `0x18007FD90` |
 | Windows 11 25H2 `dwmcore.dll` 10.0.26100.8972 | `ce7a9da65154e004fbf483d9f6b9cb2f1a4dcf6493aa2952622449fb74e8a2ef` | `CComposition::CleanTrees` `0x18008AE50`; `CVisualTree::BeginPreCompute` `0x18008AA70`; `CPreComputeContext::PreCompute` `0x18008D8B0`; `CTargetDirtyBase<8>::AddDirtyRegionAndCalcOcclusion` `0x1801615FC`; `COcclusionContext::Compute` `0x18002F410`; `CVisual::CollectOcclusion` `0x1800106D0`; `CLegacyRenderTarget::RenderDirtyRegion` `0x180011580`; `CDrawingContext::DrawVisualTree` `0x180013018` |
 
-Addresses are sample-local evidence, not reusable offsets or hook declarations. The IDBs were not modified. The Windows 7-era database supplied the clearest semantic model; Windows 10 independently confirmed the split between tree cleaning, dirty optimization, target-specific rendering, and `DrawVisualTree`; Windows 11 25H2 confirmed the same responsibilities after dirty/occlusion state moved into `CTreeDirty`, `CTargetDirtyBase`, and `CMonitorDirty`.
+These addresses apply only to the samples listed. The recorded audit left the IDBs unchanged. The Windows 7 sample illustrates simulated drawing for occlusion, the Windows 10 sample shows the split between tree cleaning, dirty optimization, and target rendering, and the 26100.8972 sample shows dirty and occlusion state in `CTreeDirty`, `CTargetDirtyBase`, and `CMonitorDirty`. These historical examples do not establish support for other revisions; see [Compatibility and DWM architectures](Compatibility-and-DWM-architectures) for what is currently supported.
 
 ## Related documentation
 

@@ -1,16 +1,16 @@
 # Porting OpenGlass to new Windows builds
 
-OpenGlass depends on private DWM implementation details, so no table of offsets or list of symbol names can make it permanently compatible with every future Windows version. Long-term compatibility comes from preserving architectural invariants, identifying what changed in an exact binary, and adapting the smallest responsible layer without weakening failure behavior.
+OpenGlass depends on private DWM internals. Adapting to a new Windows build means finding what changed in the exact binary and updating the responsible layer, while keeping the rendering and lifecycle guarantees intact.
 
 The central rule is:
 
 > Preserve the intended visual behavior and safety contract, not a historical hook, class name, instruction sequence, or object layout.
 
-This page describes the general adaptation process. For the glass-specific client/server model and a practical implementation path, start with [How OpenGlass renders glass](How-OpenGlass-renders-glass), then use [DWM frame pipeline](DWM-frame-pipeline) to trace dirty, occlusion, and rendering stages. Exact projection formats and commands are documented in [Maintaining DWM projections](Maintaining-DWM-projections); current architecture ranges and installer selection are documented in [Compatibility and DWM architectures](Compatibility-and-DWM-architectures).
+This page describes the general adaptation process. For the glass-specific client/server model and a practical implementation path, start with [How OpenGlass renders glass](How-OpenGlass-renders-glass), then use [DWM frame pipeline](DWM-frame-pipeline) to trace the dirty-region, occlusion, and rendering stages. [Maintaining DWM projections](Maintaining-DWM-projections) covers the exact projection formats and commands, and [Compatibility and DWM architectures](Compatibility-and-DWM-architectures) covers the current architecture ranges and installer selection.
 
 ## Compatibility is a set of independent facts
 
-A Windows release name is not a compatibility unit. Record the exact build and revision of both `uDWM.dll` and `dwmcore.dll`, together with their PE and CodeView identities. Treat the following as separate questions:
+A Windows release name is not a compatibility unit. Record the exact build and revision of both `uDWM.dll` and `dwmcore.dll`, along with their PE and CodeView identities, and treat the following as separate questions:
 
 1. **Architecture:** Which compositor path implements the behavior—Legacy MIL, MILComp, or a future replacement?
 2. **Capability:** Does the desired behavior still exist, and where is it produced and consumed?
@@ -21,7 +21,7 @@ A Windows release name is not a compatibility unit. Record the exact build and r
 7. **Lifecycle:** Can hooks and resources be installed, published, removed, and drained as one transaction?
 8. **Runtime behavior:** Does the complete injection and rendering path work on the exact OS, including startup, shutdown, recovery, and affected shell features?
 
-One fact never proves another. A matching build number does not prove a matching PE. A matching symbol name does not prove ABI safety. A successful build does not prove DWM runtime safety.
+No one fact proves another: a matching build number does not prove a matching PE, a matching symbol name does not prove ABI safety, and a successful build does not prove DWM runtime safety.
 
 ## Classify the change before editing
 
@@ -38,13 +38,13 @@ Most Windows updates fall into one or more of these categories:
 | Feature removal | No feasible producer, consumer, or equivalent compositor capability remains | Disable the feature for that range or redesign it; do not fabricate compatibility |
 | Architecture transition | Object model and rendering path change together | Add or extend an explicit architecture project; keep shared policy independent |
 
-Do not patch around a failed check until this classification is known. A special case that merely suppresses the failure converts an unsupported build into a DWM crash candidate.
+Don't patch around a failed check until you know which category applies. A special case that merely suppresses the failure turns an unsupported build into a DWM crash candidate.
 
 ## Adaptation workflow
 
 ### 1. Freeze the exact problem
 
-Record before analysis:
+Before analysis, record:
 
 - Windows build and revision;
 - architecture candidate;
@@ -56,17 +56,17 @@ Record before analysis:
 - the first failing stage: warning, module range, symbol collection, validation, hook preparation, startup, rendering, or shutdown;
 - a minimal reproduction and full DWM dump for a crash.
 
-Keep the original sample immutable. Folder names, update labels, image size, and nearby known revisions are discovery hints only.
+Keep the original sample unmodified. Folder names, update labels, image size, and nearby known revisions are only hints for discovery.
 
 ### 2. Establish the last known-good behavior
 
-Use the nearest exact build that is already supported to identify the intended behavior and its invariants. Do not assume its private implementation carries forward. Describe the behavior in terms of observable producers and consumers—for example, which object creates a caption visual, which path supplies its color, and which compositor operation finally draws it.
+Use the nearest exact build that is already supported to identify the intended behavior and its invariants, without assuming that its private implementation carries forward. Describe the behavior in terms of observable producers and consumers—for example, which object creates a caption visual, which path supplies its color, and which compositor operation finally draws it.
 
-This baseline distinguishes a Windows implementation change from an unrelated OpenGlass regression.
+This baseline lets you tell a Windows implementation change apart from an unrelated OpenGlass regression.
 
 ### 3. Build a capability map
 
-Trace from an observable result in both directions:
+Start from an observable result and trace in both directions:
 
 - backward from the final draw, visual mutation, or composition commit;
 - forward from the configuration, theme resource, window state, or DWM update that initiates it.
@@ -80,13 +80,13 @@ Identify:
 - the final renderer or visual carrier;
 - shutdown and device-loss cleanup.
 
-If the old anchor is absent, search for the behavior rather than progressively looser versions of the old name.
+If the old anchor is missing, search for the behavior rather than for ever looser variants of the old name.
 
 ### 4. Select the architectural boundary
 
-Keep shared code limited to stable policy, configuration, validation, lifecycle, and renderer-independent state. Put private compositor mechanics under the corresponding architecture directory and schema.
+Limit shared code to stable policy, configuration, validation, lifecycle, and renderer-independent state. Put private compositor mechanics in the corresponding architecture directory and schema.
 
-A new Windows implementation belongs in an existing architecture only when its object model, hook topology, and lifecycle remain genuinely compatible. A marketing release or a coincidental class name is not enough. When the compositor model changes, prefer a new explicit architecture path over spreading version `#ifdef`s through shared code.
+A new Windows implementation belongs in an existing architecture only if its object model, hook topology, and lifecycle remain compatible. When the compositor model changes, add an explicit architecture path instead of spreading version `#ifdef`s through shared code.
 
 ### 5. Prove private metadata semantically
 
@@ -96,13 +96,13 @@ For each required Symbol, Layout, vtable slot, pattern anchor, or adjusted `this
 2. derive the value from the exact binary;
 3. cross-check it through an independent constructor, accessor, mutator, caller, or downstream use;
 4. record ABI traps, ICF/inlining ambiguity, and subobject adjustment;
-5. leave the item unsupported when the evidence is incomplete.
+5. leave the item unsupported if the evidence is incomplete.
 
-Exact paired PE/PDB resolution is necessary for symbol names but does not replace disassembly. Conversely, disassembly without exact identity is not production evidence for another binary.
+Exact paired PE/PDB resolution is necessary for symbol names but does not replace disassembly. Conversely, disassembly without an exact identity match is not production evidence for another binary.
 
 ### 6. Model the change instead of hiding it
 
-Projection changes follow three core principles: zero-cost hot-path metadata dispatch after startup, one typed declaration reused by every call site and version binding, and structured version data that remains easy to audit. See [Core projection design principles](Maintaining-DWM-projections#core-projection-design-principles).
+Resolve metadata at startup, reuse typed declarations, and keep version differences in the schema. See [Core projection design principles](Maintaining-DWM-projections#core-projection-design-principles).
 
 Represent private functions and fields in the architecture's projection schema:
 
@@ -113,26 +113,26 @@ Represent private functions and fields in the architecture's projection schema:
 - remove unused Required descriptors rather than preserving obsolete startup gates;
 - keep projected wrappers as pure typed dispatches.
 
-Do not place raw offsets, fake padded classes, name-only matching, or version guesses in handlers.
+Keep raw offsets, fake padded classes, name-only matching, and version guesses out of handlers.
 
 ### 7. Design the hook and lifecycle together
 
-A hook is not complete when its detour attaches. Define the complete ownership transaction:
+A hook is not finished once its detour attaches. Define the whole ownership transaction:
 
 - preparation resolves every symbol, pattern, vtable, import, and expected instruction without mutating the target;
 - one engine-owned transaction installs or removes all physical mutations;
 - multiple consumers of one physical function share one dispatcher chain;
-- shutdown closes admission, removes hooks under the DWM lock, releases the lock, and waits for active calls to drain;
+- shutdown closes admission, calls `DwmFlush()` once without the DWM lock, removes hooks under that lock, releases it, and waits for active calls to drain;
 - every resource and private reference has one documented owner and one balanced release path;
-- unexpected bytes, ownership conflicts, and transaction failure fail fast rather than leaving a partial hook set.
+- unexpected bytes, ownership conflicts, transaction failure, and rundown timeout fail fast.
 
-Audit every ordinary C++ detour against optimized direct callers. If a private calling contract cannot be preserved narrowly, choose another hook point.
+Audit every ordinary C++ detour against optimized direct callers. If a private calling contract can't be preserved narrowly, choose another hook point. Legacy must not call `ForceRender()`, while MILComp keeps its compositor-specific calls. Custom-theme teardown must keep its synchronous `WM_THEMECHANGED` notification: send it outside the DWM lock, after its hooks and window procedure have been removed and before the theme is unloaded.
 
 ### 8. Implement the smallest coherent path
 
-Prefer a clean architecture-private implementation over a shared conditional maze. Migrate every caller in the affected range and remove obsolete aliases, manual offsets, and dead wrappers. Avoid unrelated feature work while the compatibility boundary is moving.
+Prefer a clean architecture-private implementation over a maze of shared conditionals. Migrate every caller in the affected range, and remove obsolete aliases, manual offsets, and dead wrappers. Avoid unrelated feature work while the compatibility boundary is moving.
 
-Hot DWM paths must not perform avoidable allocation, locking, registry access, symbol lookup, version-case scanning, disk/network I/O, or repeated object construction. Compute and validate cold metadata before publication.
+Hot DWM paths must not do avoidable allocation, locking, registry access, symbol lookup, version-case scanning, disk or network I/O, or repeated object construction. Compute and validate cold metadata before publishing it.
 
 ### 9. Validate in distinct layers
 
@@ -146,7 +146,7 @@ Each layer answers a different question:
 | Release builds and unit tests | Compilation, generated metadata, non-injecting contracts | DWM rendering and unload behavior |
 | Exact-OS runtime test | Injection, rendering, feature behavior, shutdown and recovery on that sample | Unanalyzed future revisions |
 
-Before first injection, use a non-primary test machine with a local operator, verified WinRE or Safe Mode access, an offline service-disable procedure, a stored BitLocker recovery key, a restore image, and the previous matching Host/DLL pair. Do not perform first injection through the machine's only remote connection. A VM can pre-screen installation and failure paths but cannot establish GPU, DWM recovery, multi-display, or real compositor stability.
+Do the first injection on a non-primary test machine with a local operator, verified WinRE or Safe Mode access, an offline procedure for disabling the service, a stored BitLocker recovery key, a restore image, and the previous matching Host/DLL pair. Never do it over the machine's only remote connection. A VM can pre-screen installation and failure paths, but it cannot establish GPU behavior, DWM recovery, multi-display handling, or real compositor stability.
 
 For a runtime adaptation, exercise at least:
 
@@ -160,7 +160,7 @@ For a runtime adaptation, exercise at least:
 - the emergency recovery hotkey;
 - a full dump for every new crash or heap-corruption signal.
 
-Do not call an interactive render benchmark or one successful desktop session an automated test.
+An interactive render benchmark or a single successful desktop session is not an automated test.
 
 ### 10. Publish support conservatively
 
@@ -173,7 +173,7 @@ A build is supportable only when both modules and the affected runtime path have
 - exact OS runtime tested;
 - formally released.
 
-Unknown or unsupported builds must remain pre-hook inert. Never use an open-ended range, allocation size, neighboring revision, or successful symbol download as a support claim.
+Versions outside the architecture range, or that fail Required projection validation, stay inert before any hooks are installed. An unrecognized build can proceed after the user accepts the version warning and validation passes, but that is not a claim of support. Neither an open-ended range nor a successful symbol download proves compatibility.
 
 ## Future-build decision tree
 
@@ -204,7 +204,7 @@ flowchart TD
 These contracts should remain true even if every private DWM class changes:
 
 - no projected address is published until both modules validate;
-- unsupported builds mutate no DWM target;
+- out-of-range or unresolved Required projections prevent hook publication;
 - target mutation is one transaction;
 - physical hooks have one owner and replacement chains are explicit;
 - shutdown drains active calls before code or resources are released;
@@ -242,7 +242,7 @@ Keep a reviewable record containing:
 - old and new producer/consumer call chains;
 - each changed Symbol, Layout, vtable slot, pattern, ABI, and ownership rule;
 - independent cross-checks and unresolved ambiguity;
-- generated/schema diffs;
+- schema and source diffs, with generated output kept as build artifacts;
 - tests and builds run;
 - exact runtime scenarios exercised;
 - crash dumps and debugger conclusions;

@@ -1,17 +1,18 @@
 # How OpenGlass renders glass
 
-This page explains how to approach OpenGlass when the target Windows implementation is completely unfamiliar. It is not an offset-extraction guide. The goal is to understand the rendering problem well enough to discover new hook points after Microsoft renames classes, replaces command formats, or moves the compositor to a new architecture.
+OpenGlass carries a glass marker from window-management code into DWM's renderer, then ties backdrop drawing into dirty-region and occlusion processing. This page traces that path in Legacy and MILComp and explains how to find the equivalent behavior on a new compositor.
 
-The implementation changes, but the division of responsibility is stable:
+The implementation differs between builds, but the division of responsibility stays the same:
 
-- **`uDWM.dll` and DirectComposition/Windows.UI.Composition are the control side (the logical client).** They decide which windows and regions should have a visual, build the visual/resource graph, and submit updates.
+- **`uDWM.dll` and DirectComposition/Windows.UI.Composition are the control side (the logical client).** They decide which windows and regions get a visual, build the visual/resource graph, and submit updates.
 - **`dwmcore.dll` is the rendering side (the logical server).** It receives or realizes those resources, computes dirty and occlusion state, selects a desktop render target, and draws the visual tree.
 
-These are logical roles inside DWM, not necessarily a process or security boundary. To add custom glass, OpenGlass must solve three connected problems:
+These are logical roles inside DWM, not a process or security boundary. Custom glass takes four connected steps:
 
 1. make the control side submit a durable marker for a glass region;
 2. recognize that marker on the rendering side at a point where the correct geometry and current desktop render target are available;
-3. integrate the custom draw with DWM's redraw and occlusion mechanisms so the result remains correct and efficient.
+3. expand redraw bounds to include the pixels sampled by the effect;
+4. preserve backdrop contributors during occlusion processing.
 
 ## The end-to-end model
 
@@ -28,27 +29,27 @@ flowchart LR
     I --> J[Selected desktop swap chain]
 ```
 
-The control side can either request Windows' native backdrop effect or submit a marker for a custom dwmcore renderer. If OpenGlass chooses the custom path, a control-side marker alone is insufficient: without render-side recognition it cannot select the exact geometry, current desktop target, or active/maximized state. Skipping dirty or occlusion integration produces stale pixels, clipping, tearing, halos, incorrect thumbnails, or excessive full-screen work.
+The marker carries geometry and window state to the custom draw. Dirty and occlusion integration keep its backdrop current and prevent clipping, trails, and unnecessary full-screen work.
 
 ## Native backdrop blur is the simpler option
 
-Windows 10 version 1607, build 14393, already introduced a mature composition backdrop mechanism. A Windows.UI.Composition [`CompositionBackdropBrush`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.compositionbackdropbrush) samples the content behind a visual and can feed that backdrop into an effect graph. Gaussian blur, tint, saturation, and similar effects can therefore be assembled entirely through the composition API.
+Windows.UI.Composition's [`CompositionBackdropBrush`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.compositionbackdropbrush), introduced in Windows 10 build 14393, feeds the content behind a visual into an effect graph, so blur and related effects are available through the composition API.
 
-The former OpenGlass `dcomp` branch and [DWMBlurGlass](https://github.com/Maplespe/DWMBlurGlass) use this general model. It is the pragmatic choice when the goal is to obtain a conventional backdrop blur with minimal private-renderer work. Windows owns the backdrop brush, effect graph, resource scheduling, and most compositor integration, so the implementation is smaller and usually easier to carry to another build.
+The former OpenGlass `dcomp` branch used this model. Windows owns the backdrop brush, effect graph, resource scheduling, and compositor integration, which cuts down the private-renderer work.
 
-OpenGlass deliberately chooses the harder custom-renderer path because its goals require more control:
+OpenGlass uses a custom renderer because it wants control over:
 
-- **Exact input geometry.** OpenGlass can restrict backdrop work to the actual window-frame geometry. A composition effect normally processes the backdrop for the visual's boundary rectangle even when only thin frame regions are visible, causing the client/interior area to participate unnecessarily.
-- **Custom shaders and effect order.** OpenGlass can implement its own blur kernel, Vista/Windows 7 colorization, afterglow, material, reflection, HDR/scRGB handling, and future effects without being limited to the composition effect vocabulary or its ordering rules.
-- **Selective redraw and bounded overhead.** By integrating with dwmcore dirty-region and occlusion data, OpenGlass redraws only backdrop pixels that can affect visible glass instead of invalidating the visual's complete boundary rectangle. Bounded backdrop copies and reusable per-device resources further avoid work that a general-purpose composition graph must conservatively perform, which is especially important when only narrow frame bands need glass.
+- **Input geometry:** backdrop copies and draws can follow narrow frame regions rather than the full visual bounds.
+- **Shaders and effect order:** OpenGlass implements its blur, Vista/Windows 7 colorization, afterglow, material, reflection, and HDR/scRGB handling.
+- **Redraw cost:** dirty-region and occlusion hooks limit the background work needed for visible glass, while per-device resources are reused.
 
-The tradeoff is responsibility. A native `CompositionBackdropBrush` delegates most correctness and lifetime behavior to Windows. A custom dwmcore renderer must correctly handle target selection, resource hazards, color space, redraw, occlusion, device loss, thumbnails, and shutdown itself. If a project only needs ordinary blur, using the composition API is usually the better engineering choice.
+The cost is that the custom renderer must handle target selection, resource hazards, color space, redraw, occlusion, device loss, thumbnails, and shutdown itself.
 
-The name MILComp does not mean that OpenGlass delegates blur to Windows.UI.Composition. MILComp uses composition visuals as the control-side carrier and for reflection presentation, while the main blur and colorization remain custom rendering performed through dwmcore hooks.
+The name MILComp does not mean that OpenGlass hands blur to Windows.UI.Composition. MILComp uses composition visuals as the control-side carrier and to present reflections, but the main blur and colorization are still custom rendering done through dwmcore hooks.
 
 ## Start from behavior, not names
 
-On an unknown build, do not begin by searching for the old OpenGlass hook names. First reconstruct the native path:
+On an unfamiliar build, don't start by searching for the old OpenGlass hook names. First reconstruct the native path:
 
 1. Find the object that owns the non-client background, client blur, accent, or equivalent surface.
 2. Follow how that object creates a visual, brush, geometry, clip, or effect resource.
@@ -57,11 +58,11 @@ On an unknown build, do not begin by searching for the old OpenGlass hook names.
 5. Trace that object through occlusion collection, dirty-region calculation, and final drawing.
 6. Identify the first reliable draw point that has both the marked region and the currently selected desktop render target.
 
-The old class may be gone while the same responsibilities remain. Search for creation, serialization, resource lookup, visual-tree traversal, render-target selection, and final draw behavior. A new architecture is understood when the complete chain is known, not when one promising function has been found.
+A class may disappear while its responsibilities live on elsewhere, so follow the whole chain before choosing a hook.
 
 ## Problem 1: carry a glass marker from control to render
 
-The marker tells dwmcore, "this native-looking region is not an ordinary solid fill; invoke the OpenGlass renderer here." It must survive the normal DWM update path.
+The marker tells dwmcore, "this native-looking region is not an ordinary solid fill; invoke the OpenGlass renderer here." It has to survive the normal DWM update path.
 
 A good marker is:
 
@@ -73,23 +74,13 @@ A good marker is:
 - harmless if OpenGlass is removed before the resource is redrawn;
 - representable without raw cross-layer pointers or global assumptions.
 
-Possible carriers include:
-
-- a native brush with a deliberately encoded property;
-- a resource type plus an otherwise-unused but valid state combination;
-- a visual with a distinctive clip or child-resource topology;
-- a command whose server-side realization can be associated with a tracked object;
-- a side table keyed by a native resource whose lifetime is hooked and cleaned up.
-
-Do not invent an invalid command that only happens to pass one build. Prefer a valid native object whose unusual state can be normalized before Windows consumes it in an incompatible way.
-
-The marker is not the glass effect. It is only the protocol between the control-side identification of a region and the render-side replacement draw.
+A carrier can be an encoded brush property, a distinctive clip, or a tracked resource update. Any repurposed state must be normalized before native processing, and side-table entries must be tied to the object's lifetime.
 
 ## Problem 2: choose a usable render interception point
 
-The render hook must run late enough that DWM has selected the current drawing pass, but early enough that OpenGlass can replace or augment the native draw.
+The render hook has to run late enough that DWM has selected the current drawing pass, yet early enough that OpenGlass can replace or augment the native draw.
 
-The ideal interception point exposes or can reliably reach:
+The ideal interception point exposes, or can reliably reach:
 
 - the current `CDrawingContext` or equivalent;
 - the D2D device context and/or D3D device context;
@@ -102,13 +93,13 @@ The ideal interception point exposes or can reliably reach:
 - a point inside the active BeginDraw/render pass;
 - a way to suppress the ordinary solid draw or restore DWM state afterward.
 
-A random `ID2D1DeviceContext` is insufficient. DWM owns multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets. OpenGlass must render against the target selected by the current desktop drawing context. The current implementation verifies the drawing context's device target and obtains the target bitmap or D3D render-target resources from that active path.
+An arbitrary `ID2D1DeviceContext` is not enough. DWM owns multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets, and OpenGlass must render against the target selected by the current desktop drawing context. The current implementation verifies the drawing context's device target and obtains the target bitmap or D3D render-target resources from that active path.
 
-The hook must also preserve all D2D/D3D state it changes: transform, primitive blend, antialias mode, target, viewport, shaders, bindings, and resource hazards. Backdrop rendering often needs to read pixels that are also part of the current output; copying or sampling must avoid read/write aliasing and must use bounds derived from the current target.
+The hook must also preserve all D2D/D3D state it changes: transform, primitive blend, antialias mode, target, viewport, shaders, bindings, and resource hazards. Backdrop rendering often has to read pixels that are also part of the current output, so copying or sampling must avoid read/write aliasing and use bounds derived from the current target.
 
 ## Problem 3: participate in redraw correctly
 
-Backdrop glass depends on pixels behind the glass. Its output can change even when the glass visual itself did not change. Examples include:
+Backdrop glass depends on the pixels behind it, so its output can change even when the glass visual itself did not. Examples include:
 
 - a window moving behind a stationary glass frame;
 - activation or maximization changing colorization;
@@ -117,7 +108,7 @@ Backdrop glass depends on pixels behind the glass. Its output can change even wh
 - desktop, display, device, or swap-chain replacement;
 - a live preview, clone, thumbnail, or transition drawing the visual elsewhere.
 
-The blur kernel reads outside the nominal glass geometry. Dirty bounds therefore need expansion by the actual sampling radius. If DWM invalidates only the original rectangle, edge samples remain stale and appear as seams or trails. Expanding every desktop dirty rectangle unconditionally is correct but wasteful; the goal is to expand only work that can affect visible glass.
+The blur kernel reads outside the glass geometry, so dirty bounds must include its sampling radius; otherwise edge samples can go stale and cause seams and trails. Limit the expansion to work that can affect visible glass.
 
 A reliable adaptation identifies:
 
@@ -131,7 +122,7 @@ The implementation should produce the smallest dirty region that is still suffic
 
 ## Problem 4: participate in occlusion correctly
 
-Normal opaque content lets DWM discard rendering behind it. Glass is different: it is visually in front, but its result depends on the content behind it. If DWM treats a glass region as an ordinary opaque occluder, the backdrop may never be rendered. If OpenGlass disables occlusion globally, correctness improves at the cost of large and persistent GPU/CPU overhead.
+Ordinary opaque content lets DWM skip rendering whatever is behind it. Glass is different: it is visually in front, yet its result depends on the content behind it. If DWM treats a glass region as an ordinary opaque occluder, the backdrop may never be rendered. Disabling occlusion globally fixes that, but at the price of large, persistent GPU/CPU overhead.
 
 The useful model is a depth-aware **glass coverage set**:
 
@@ -143,9 +134,9 @@ The useful model is a depth-aware **glass coverage set**:
 - remove coverage when the owning geometry, visual, or occlusion context is destroyed;
 - keep ordinary non-glass occlusion behavior unchanged outside affected regions.
 
-This logic is responsible for more than blur visibility. It prevents clipping at glass boundaries, stale islands during movement, incorrect direct-scanout/overlay decisions, and unnecessary full-screen redraw.
+This logic does more than make the blur visible: it also prevents clipping at glass boundaries, stale islands during movement, incorrect direct-scanout/overlay decisions, and unnecessary full-screen redraw.
 
-OpenGlass also maintains a glass safety zone for cases where DWM's normal dirty and occlusion decisions are too narrow for backdrop sampling. This is a bounded compatibility mechanism, not a substitute for understanding the native occlusion pipeline.
+OpenGlass also maintains a glass safety zone for cases where DWM's normal dirty and occlusion decisions are too narrow for backdrop sampling. It is a bounded compatibility mechanism, not a substitute for understanding the native occlusion pipeline.
 
 ## Legacy implementation: mark a MIL draw command
 
@@ -153,13 +144,13 @@ The Legacy architecture uses the native MIL draw-stream path.
 
 ### Legacy control side
 
-`GlassFrameHandler` obtains the native non-client or client-blur geometry in uDWM. It replaces the ordinary instruction with native `CDrawGeometryInstruction` objects:
+`GlassFrameHandler` obtains the native non-client or client-blur geometry in uDWM and replaces the ordinary instruction with native `CDrawGeometryInstruction` objects:
 
 - a `CSolidColorLegacyMilBrushProxy` identifies the main glass effect;
 - a `CImageLegacyMilBrushProxy` carries reflection rendering;
 - the native geometry still describes the exact frame or blur region.
 
-The main glass brush encodes a small marker in the floating-point alpha bits through `GlassKernel::AlphaChannelReinterpreter`. The marker records that the brush is OpenGlass glass plus the active and maximized state. It is transported as an ordinary brush property through the MIL channel. The reflection marker uses an image-brush state that is recognizable in dwmcore—a null image source and empty viewbox—while its other properties carry reflection opacity and viewport.
+The main glass brush encodes a small marker in its floating-point alpha bits through `GlassKernel::AlphaChannelReinterpreter`. The marker records that the brush is OpenGlass glass, together with the active and maximized state, and travels as an ordinary brush property through the MIL channel. The reflection marker is an image-brush state that dwmcore can recognize—a null image source and an empty viewbox—while its other properties carry the reflection opacity and viewport.
 
 Relevant code:
 
@@ -170,7 +161,7 @@ Relevant code:
 
 ### Legacy rendering side
 
-`CRenderData::TryDrawCommandAsDrawList` sees the realized draw-geometry command and its brush/resource types. OpenGlass prevents the marked or potentially marked geometry from disappearing into a cached draw-list fast path, then intercepts the corresponding `IDrawingContext::DrawGeometry` call.
+`CRenderData::TryDrawCommandAsDrawList` sees the realized draw-geometry command along with its brush and resource types. OpenGlass keeps marked (or potentially marked) geometry from disappearing into the cached draw-list fast path, then intercepts the corresponding `IDrawingContext::DrawGeometry` call.
 
 At that point the renderer can reach:
 
@@ -181,7 +172,7 @@ At that point the renderer can reach:
 - the current `IDeviceTarget` or historical render target;
 - the selected target bitmap/texture, render-target view, and shader-resource view.
 
-The solid brush's alpha marker is decoded. A valid marker selects blur/colorization/material rendering; an ordinary brush retains the native solid-color path. Reflection is recognized separately from the image-brush marker. `ID2D1DeviceContext::FillGeometry` is the final narrow point used to apply the custom realizer while preserving and restoring D2D/D3D state.
+The solid brush's alpha marker is decoded there. A valid marker selects blur/colorization/material rendering, while an ordinary brush keeps the native solid-color path. Reflection is recognized separately from the image-brush marker. `ID2D1DeviceContext::FillGeometry` is the final narrow point where the custom realizer is applied, with D2D/D3D state preserved and restored around it.
 
 Relevant code:
 
@@ -192,7 +183,7 @@ Relevant code:
 
 ### Legacy redraw and occlusion
 
-`GlassIntegrity` observes marked solid geometry during `COcclusionContext` processing and records depth-aware glass coverage. It expands dirty inputs according to the blur radius, prevents optimizations from dropping nodes that contribute to glass, and uses bounded safety-zone layers where required. The coverage set is tied to native occlusion objects and cleaned up with their lifetime.
+`GlassIntegrity` observes marked solid geometry during `COcclusionContext` processing and records depth-aware glass coverage. It expands dirty inputs by the blur radius, keeps optimizations from dropping nodes that contribute to glass, and uses bounded safety-zone layers where needed. The coverage set is tied to native occlusion objects and cleaned up with them.
 
 Relevant code:
 
@@ -202,30 +193,27 @@ Relevant code:
 
 ## A useful failed prototype: ShapeVisual plus FillShapeWithBrush
 
-The first MILComp design attempted to replace the non-client background with a Windows.UI.Composition `ShapeVisual`, assign a special brush, and intercept dwmcore's `CDrawingContext::FillShapeWithBrush`. This was attractive because the draw function can expose D2D/D3D resources and appears to provide a direct place to replace the shape fill. The investigation is recorded in [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
+The first MILComp design used a Windows.UI.Composition `ShapeVisual`, a special brush, and dwmcore's `CDrawingContext::FillShapeWithBrush` to replace the non-client background. The investigation is recorded in [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
 
-The prototype was abandoned even though it could produce glass in selected cases:
+The prototype was abandoned even though it could produce glass in some cases:
 
-1. **`ShapeVisual` had no occlusion implementation.** The visual hierarchy exposes a virtual `CVisual::CollectOcclusion` method, but `ShapeVisual` does not override it; its vtable therefore reaches the empty base implementation. No shape coverage is contributed to DWM's occlusion pass, so DWM has no correct model of the backdrop-dependent glass region.
-2. **Implementing `CollectOcclusion` required too much private layout knowledge.** A replacement would need the actual shape owned by the `ShapeVisual` in order to submit meaningful occlusion information. Recovering that shape meant walking its private object graph and reading multiple additional members by offset. That expanded the projection surface for one feature and made every future DWM layout change more expensive and dangerous.
-3. **`FillShapeWithBrush` was not a stable current-desktop hook.** HDR could select draw-list rendering instead of the pure D2D path, and some passes rendered through an intermediate buffer. Reaching a D2D/D3D context did not prove access to the desktop back buffer selected for the final composition pass.
-4. **A visually successful prototype would have hidden an architectural dead end.** It optimized for one build's private layout instead of minimizing the assumptions that future builds must preserve.
+1. **Missing occlusion coverage.** In the examined implementation, `ShapeVisual` did not override `CVisual::CollectOcclusion`; its vtable reached the empty base implementation.
+2. **Too many additional layouts.** Supplying coverage required recovering the shape through a private object graph, adding several version-sensitive fields for one feature.
+3. **Unreliable target selection.** HDR could use draw-list rendering, and some passes used intermediate buffers. Access to a D2D/D3D context did not establish that the desktop back buffer was selected.
 
-This is an important counterexample: the hook with the most convenient parameters is not necessarily the best integration point. Count the private fields, vtables, state transitions, and exceptional render paths needed to make the complete design correct. A solution that needs many unrelated offsets to recover its own marker or geometry has poor long-term leverage, even when each offset can be reverse-engineered.
-
-The current MILComp design therefore uses a simpler native rectangle visual plus a distinctive combined-geometry clip, tracks the association at resource update and clip assignment, hooks the ordinary color-brush draw path, and integrates occlusion through visual and brush collection. It still requires private projections, but the projections follow existing compositor responsibilities instead of reconstructing an entire `ShapeVisual` implementation.
+The current design uses a rectangle visual with a distinctive combined-geometry clip. Native visual and brush collection provide the occlusion path, and the color-brush draw supplies the rendering hook.
 
 ## MILComp implementation: mark a composition visual and clip
 
-The build 28000+ architecture no longer offers the Legacy MIL brush pipeline used above. OpenGlass keeps the same client/server idea but selects a carrier native to the newer visual system.
+The MILComp architecture targets build 28000 and later, whose compositor no longer offers the Legacy MIL brush pipeline described above. It remains experimental while features are incomplete. Its composition visuals carry state to the same shared glass realizers.
 
 ### MILComp control side
 
-The uDWM/DComp side creates a native `CSolidRectangleVisual` inside the non-client background visual collection. Its rectangle and color follow the window state. The visual receives a `CCombinedGeometryProxy` clip built from the intended glass region and a null second geometry.
+The uDWM/DComp side creates a native `CSolidRectangleVisual` inside the non-client background visual collection; its rectangle and color follow the window state. The visual receives a `CCombinedGeometryProxy` clip built from the intended glass region and a null second geometry.
 
-During `CChannel::CombinedGeometryUpdate`, OpenGlass uses the command's `GeometryCombineMode` field to carry the active/maximized bits associated with that glass geometry. On the server side the status is captured, then the command is patched to a valid union or intersection before native geometry processing. The native realized object therefore remains usable while OpenGlass retains an out-of-band association between that geometry and its glass state.
+During `CChannel::CombinedGeometryUpdate`, OpenGlass uses the command's `GeometryCombineMode` field to carry the active/maximized bits for that glass geometry. On the server side the status is captured, and the command is then patched to a valid union or intersection before native geometry processing. The native realized object therefore stays usable, while OpenGlass keeps an out-of-band association between that geometry and its glass state.
 
-The distinctive topology is the marker: a sprite/color visual whose clip is the tracked combined geometry. Reflection remains a child Windows.UI.Composition surface visual and uses the underlying DComp visual proxy and compositor rather than pretending the removed Legacy image brush still exists.
+The marker is a sprite/color visual clipped by the tracked combined geometry. Reflection uses a child Windows.UI.Composition surface visual together with the underlying DComp visual proxy and compositor.
 
 Relevant code:
 
@@ -234,9 +222,9 @@ Relevant code:
 
 ### MILComp rendering side
 
-`CCombinedGeometry::ProcessUpdate` records the marker state and normalizes the native command. `CVisual::SetClip` recognizes a `CSpriteVisual` using the combined geometry and tracks it as a glass visual. Object destructors remove the geometry and visual associations.
+`CCombinedGeometry::ProcessUpdate` records the marker state and normalizes the native command. `CVisual::SetClip` recognizes a `CSpriteVisual` that uses the combined geometry and tracks it as a glass visual. Object destructors remove the geometry and visual associations.
 
-`CColorBrush::Draw` is the main interception point. It verifies that the current drawing context is drawing one of the tracked visuals, retrieves its clip geometry, transform, current Z, occlusion context, D2D context, and current device target, and then invokes the same shared glass realizers used by Legacy. Ordinary color brushes and visuals continue through the native draw.
+`CColorBrush::Draw` is the main interception point. It verifies that the current drawing context is drawing one of the tracked visuals, retrieves the visual's clip geometry, transform, current Z, occlusion context, D2D context, and current device target, and then calls the same shared glass realizers that Legacy uses. Ordinary color brushes and visuals go through the native draw.
 
 Relevant code:
 
@@ -253,7 +241,7 @@ Because the carrier is now a visual rather than a Legacy draw command, occlusion
 - `COcclusionContext` hooks expand dirty regions and preserve backdrop contributors;
 - optimized-rect, overlay, visual-tree, and safety-zone paths prevent narrow native decisions from producing glass artifacts.
 
-The data structures differ from Legacy, but the invariant is identical: mark glass on the control side, recognize it at the server draw, and teach redraw/occlusion that the region is backdrop-dependent rather than ordinarily opaque.
+The data structures differ from Legacy, but the invariant is the same: mark glass on the control side, recognize it at the server draw, and teach redraw and occlusion that the region depends on its backdrop instead of being ordinarily opaque.
 
 ## What Legacy and MILComp have in common
 
@@ -267,44 +255,18 @@ The data structures differ from Legacy, but the invariant is identical: mark gla
 | Occlusion source | Geometry observed during `COcclusionContext` drawing | Visual/brush occlusion collection | Track depth-aware backdrop-dependent coverage |
 | Reflection | Marked Legacy image brush | Windows.UI.Composition surface child | Keep auxiliary effects native to the architecture |
 
-This table is the practical answer to "how do I port OpenGlass?" Do not port the left or middle column mechanically. Reconstruct the right column in the new compositor.
+On a new compositor, reconstruct the responsibilities in the last column before carrying over any individual hook.
 
 ## How to approach a third, unknown architecture
 
-When neither current path survives, look for the following sequence:
+When neither current path survives:
 
-### A. Find the control-side region owner
-
-Identify the object that knows the non-client/client blur bounds and window state. Confirm how it updates on resize, activation, maximize, DPI, theme, and destruction.
-
-### B. Find a native carrier
-
-Create or repurpose a visual/resource that the new control layer already knows how to submit. Prove how its identity, geometry, and minimum state reach the rendering layer. Choose a marker that can be restored to valid native semantics before ordinary processing needs it.
-
-### C. Follow realization into dwmcore
-
-Locate the channel/resource update, object constructor, resource table, clip assignment, or visual-tree insertion that realizes the carrier. Hook lifetime boundaries before storing side-table associations.
-
-### D. Find the current-target draw
-
-Trace the realized carrier until DWM has selected the desktop drawing context. Reject hook points that expose only a device or an off-screen surface. Require geometry, transforms, Z/occlusion, and the active D2D/D3D target together.
-
-### E. Reconstruct dirty and occlusion paths
-
-Find where the new architecture:
-
-- marks visuals dirty;
-- computes optimized dirty rectangles;
-- collects occlusion and overlays;
-- decides direct scanout or composition;
-- clones visuals for thumbnails and transitions;
-- replaces device and swap-chain resources.
-
-Add glass coverage and blur expansion at the narrowest points that preserve correctness.
-
-### F. Integrate shared rendering policy
-
-Only after the carrier and target are reliable should the new architecture call shared colorization, blur, material, and reflection policy. The shared realizer should not need to know how the marker crossed the compositor.
+1. **Find the region owner.** Trace non-client/client blur bounds and window-state updates through resize, activation, maximize, DPI, theme, and destruction.
+2. **Choose a native carrier.** Prove how its identity, geometry, and state reach the renderer and how native semantics are restored.
+3. **Follow realization.** Locate resource updates, constructors, resource tables, clip assignment, and tree insertion. Hook lifetime boundaries before recording associations.
+4. **Find the desktop draw.** Require geometry, transforms, Z/occlusion, and the active D2D/D3D target together.
+5. **Trace redraw and visibility.** Cover invalidation, dirty optimization, occlusion, overlays, direct scanout, thumbnail/transition clones, and device or swap-chain replacement.
+6. **Connect shared rendering.** Call shared colorization, blur, material, and reflection only after the carrier and target are reliable. Keep transport details inside the architecture implementation.
 
 ## A practical first contribution
 
@@ -321,7 +283,7 @@ For a developer starting with OpenGlass:
 9. Add colorization/material/reflection one at a time.
 10. Test movement, resize, occlusion, thumbnails, DPI, device loss, and unload after every stage.
 
-This order separates marker failures, target-selection failures, shader failures, and redraw/occlusion failures. Attempting the complete glass effect immediately makes all four look like the same black rectangle or DWM crash.
+This order separates marker, target-selection, shader, and redraw/occlusion failures.
 
 ## Correctness and performance checklist
 
@@ -342,22 +304,14 @@ Before calling a new renderer usable, verify:
 - thumbnails, Peek, Snap, live preview, lock/unlock, and virtual desktops do not lose the marker;
 - per-device resources are reused and released on device loss;
 - render hot paths avoid network, symbol, registry, and repeated allocation work;
-- shutdown removes hooks, visual associations, marker maps, and GPU resources only after rundown.
+- shutdown closes admission and removes hooks, then drains active calls before releasing visual associations, marker maps, and GPU resources.
 
 ## Common mistakes
 
-- Hooking only uDWM and expecting a true backdrop effect.
-- Hooking a D2D function globally without proving which target is current.
 - Choosing a visual carrier whose geometry can only be recovered by projecting a large private object graph.
 - Using a global "current window" without a scoped render/validation lifetime.
-- Marking glass with an invalid native command that later builds reject.
-- Treating every solid brush or transparent visual as glass.
-- Blurring the nominal geometry without expanding dirty bounds.
-- Disabling all occlusion instead of tracking glass coverage.
-- Rendering after DWM has switched to a thumbnail, intermediate, or stale target.
 - Reusing Legacy brushes in an architecture that removed the MIL resource path.
-- Adding a beautiful shader before proving marker, target, redraw, and occlusion correctness.
-- Fixing trails with unconditional full-screen redraws or repeated `ForceRender` calls.
+- Hiding redraw errors behind unconditional full-screen invalidation. Legacy must not call `ForceRender()`, and MILComp keeps only its compositor-specific calls.
 
 ## Related documentation
 

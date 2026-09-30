@@ -6,10 +6,10 @@
 - MSVC v145 C++ toolset
 - Windows SDK 10.0
 - Python 3
-- vcpkg manifest integration
-- the repository's NuGet dependencies, including VC-LTL and SourceLink
+- vcpkg manifest integration, using the repository's `vcpkg.json` and overlay ports in `ports/`
+- NuGet dependencies from the repository, including VC-LTL and SourceLink
 
-Run `vcpkg integrate install` once for the active developer environment.
+Run `vcpkg integrate install` once for your developer environment, then run the commands below from the repository root in a Visual Studio developer shell.
 
 ## Solution build
 
@@ -17,14 +17,14 @@ Run `vcpkg integrate install` once for the active developer environment.
 msbuild OpenGlass.slnx /m /restore /p:Configuration=Release /p:Platform=x64
 ```
 
-The solution contains shared Host and GUI projects plus two explicit DLL projects:
+The solution contains shared Host and GUI projects plus two DLL projects, one per architecture:
 
-- `OpenGlass.Legacy.vcxproj` for builds below 28000
+- `OpenGlass.Legacy.vcxproj` for builds 17763 through 27999
 - `OpenGlass.MILComp.vcxproj` for builds 28000 and later
 
-The source tree intentionally keeps ordinary `Debug`, `Release`, and `ReleaseSigned` configurations. Architecture selection is performed by the two DLL projects rather than by configuration-name proliferation.
+Use `Release` for local verification. `Debug` is for debugging, and `ReleaseSigned` requires the shared signing environment described below.
 
-Output is isolated as follows:
+Output goes to separate directories:
 
 ```text
 Build\x64\<Configuration>\common\
@@ -33,46 +33,46 @@ Build\x64\<Configuration>\milcomp\
 Cache\<ProjectName>\x64\<Configuration>\
 ```
 
-Host and GUI are built once into `common`; each architecture receives its own `OpenGlass.dll`, PDB, generated projection metadata, and intermediates.
+The Host and GUI are built once into `common`, while each architecture gets its own `OpenGlass.dll`, PDB, generated projection metadata, and intermediates.
 
 ## Packaging
 
-Inno Setup is optional for ordinary builds. A Release or ReleaseSigned solution build creates one installer containing both architecture DLLs when `ISCC.exe` is available and reports a nonfatal skip when it is absent. The installer selects and writes only the DLL matching the detected OS build. Set `OpenGlassInstallerEnabled=false` to suppress packaging explicitly.
+Inno Setup is optional for ordinary builds. A Release or ReleaseSigned solution build packages both architecture DLLs when `ISCC.exe` is available and skips packaging without failing when it is absent. The installer writes only the DLL that matches the detected OS build. To turn off packaging in a solution build, add `/p:OpenGlassInstallerEnabled=false`.
 
-Each successful package also creates `OpenGlassSymbols.zip`. It stores the architecture-specific DLL PDBs as `legacy/OpenGlass.pdb` and `milcomp/OpenGlass.pdb`, with the common `OpenGlassHost.pdb` and `OpenGlassGUI.pdb` at the archive root.
+Every successful package run also creates `OpenGlassSymbols.zip`. It contains the architecture-specific DLL PDBs as `legacy/OpenGlass.pdb` and `milcomp/OpenGlass.pdb`, plus the common `OpenGlassHost.pdb` and `OpenGlassGUI.pdb` at the archive root.
 
-Build the unified installer explicitly with:
+To build the unified installer directly:
 
 ```powershell
 msbuild Scripts/OpenGlass.Packaging.proj /m /p:Configuration=Release
 ```
 
-Packaging stages the two DLLs independently under `legacy` and `milcomp`, combines them with the common Host and GUI, and embeds both in `OpenGlassSetup.exe`. They remain separate build products even though they share one installer.
+This command requires Inno Setup and fails if it is missing. It restores and builds the DLLs, Host, and GUI, then writes the installer and symbol archive to `Build\x64\<Configuration>\`. If the compiler is not on `PATH`, set `/p:OpenGlassIsccTool="C:\path\to\ISCC.exe"`.
 
 ## ReleaseSigned
 
-Official releases use `ReleaseSigned`, which depends on the shared signing environment and uses macros that prevent signature abuse. A signed solution package preserves the original unsigned DLL, Host, and GUI, then creates unsigned `OpenGlassSetup.exe` from those unsigned files and final `OpenGlassSetup.Signed.exe` from the signed files. Solution packaging resolves the latest installed Windows SDK x64 `signtool.exe` when possible and otherwise falls back to `PATH`; a direct packaging invocation may set `OpenGlassSignTool` explicitly.
+Official releases use `ReleaseSigned`. It depends on the shared signing environment and uses macros that prevent signature abuse. A signed solution package keeps the original unsigned DLLs, Host, and GUI, then builds an unsigned `OpenGlassSetup.exe` from those files and the final `OpenGlassSetup.Signed.exe` from the signed ones. Solution packaging uses the latest installed Windows SDK x64 `signtool.exe` when it can find one and otherwise falls back to `PATH`; a direct packaging invocation can set `OpenGlassSignTool` explicitly.
 
-Never mix `ReleaseSigned` binaries with ordinary Release binaries. A `ReleaseSigned` Host enforces Authenticode validation for its DLL and, when the Host itself has a valid signature, requires the DLL to have the same signer certificate.
+Never mix `ReleaseSigned` and ordinary Release binaries. A `ReleaseSigned` Host enforces Authenticode validation of its DLL and, if the Host itself has a valid signature, requires the DLL to carry the same signer certificate.
 
-Signing credentials, certificate-provider authentication, formal tags, and GitHub Releases remain part of the controlled manual release process. They are not available to GitHub Actions.
+Signing credentials, certificate-provider authentication, formal tags, and GitHub Releases stay in the controlled manual release process; GitHub Actions has no access to them.
 
 ## Automated CI
 
 The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches:
 
-- pull requests run Python tests, both projection schema validators, a dual-architecture Release build, the non-injecting C++ tests, and output/source-tree checks without packaging;
-- pushes to `main` run the same verification and package the unified unsigned installer and symbol archive;
-- manual runs expose a `package_artifacts` switch and package by default.
+- Pull requests run the Python tests, projection Symbol validation for both architectures, a Release build of both architectures, the non-injecting C++ tests, and output and source-tree checks. They do not package.
+- Pushes to `main` run the same checks and also package the unified, unsigned installer and symbol archive.
+- Manual runs have a `package_artifacts` switch, which is on by default.
 
-Packaged runs upload one seven-day Actions artifact named `v<OpenGlassProductVersion>-unsigned`. It contains exactly:
+Packaged runs upload a single Actions artifact named `v<OpenGlassProductVersion>-unsigned`, retained for seven days. It contains exactly:
 
 ```text
 OpenGlassSetup.exe
 OpenGlassSymbols.zip
 ```
 
-The workflow verifies that both staged DLLs have the expected architecture description, that the delivery DLLs, Host, GUI, and installer are unsigned, and that the symbol ZIP contains exactly the two architecture-specific `OpenGlass.pdb` entries plus the common nonempty `OpenGlassHost.pdb` and `OpenGlassGUI.pdb`. The artifact name does not create a Git tag or GitHub Release. CI never runs `ReleaseSigned` or accesses signing credentials.
+The workflow also checks that both staged DLLs carry the expected architecture description, that the delivered DLLs, Host, GUI, and installer are unsigned, and that the symbol ZIP contains exactly the two architecture-specific `OpenGlass.pdb` entries plus the nonempty common `OpenGlassHost.pdb` and `OpenGlassGUI.pdb`. The artifact name does not create a Git tag or GitHub Release, and CI never runs `ReleaseSigned` or touches signing credentials.
 
 ## Tests
 
@@ -86,6 +86,6 @@ msbuild OpenGlassTests/OpenGlassTests.vcxproj /m /p:Configuration=Release /p:Pla
 Build\x64\Release\common\OpenGlassTests.exe
 ```
 
-`OpenGlassRenderTest.exe` is an interactive GPU/effect benchmark, not a hermetic automated test. Report separately whether it was built and whether it was exercised manually.
+`OpenGlassRenderTest.exe` is an interactive GPU/effect benchmark, not a hermetic automated test. When reporting results, say separately whether it was built and whether it was run manually.
 
-Generated projection files belong only under each project's `$(IntDir)\Generated\Projection`. Do not edit or commit them.
+Generated projection files live only under each project's `$(IntDir)\Generated\Projection`. Never edit or commit them.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0.3831
+## 3.1.0.3901
 
 - **Configuration editing:** edit HKLM by default or the original user's HKCU, with layer-specific controls, reversible previews and optional merging. Startup no longer requires migration. Shift+More switches the editing view after pending changes are resolved. This restores user-layer editing discussed in [#350](https://github.com/ALTaleX531/OpenGlass/issues/350).
 - **Preset library:** capture effective configuration across both layers; review and trust ZIP imports before applying them. Schema 3 presets are scope-independent. Applied resources have fixed locations independent of the library, so updating or deleting a preset does not break current configuration or Revert. See [Preset library and packages](Preset-packages) for operations, format and licensing.

@@ -27,6 +27,8 @@ Runtime lookup is independent of the editing scope:
 
 Invalid types are skipped. **Compatibility change:** a machine Override now takes precedence over a Windows user base value. Both Legacy and MILComp use this order.
 
+Resource strings accept `REG_SZ` and `REG_EXPAND_SZ`; environment variables are not expanded. Presets capture the effective text, while Revert preserves the original registry type and bytes.
+
 For valid values, 3.1.0 restores the ordering used before `d6b4414` (2026-08-02), reversing the intermediate order used through 3.0.2. See the [five affected pairs and rollback guidance](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassGUI/Configuration.design.md#2-layer-display-inheritance-and-defaults) before upgrading.
 
 Ordinary non-color edits and resets affect only the selected layer; color selection has the explicit two-Override cleanup described below. **Default means no customization in this scope**: removing a value restores normal inheritance, so a value in the other layer may still apply. No registry marker suppresses inheritance. Inactive and maximized variants retain their existing base-value fallback rules. An HKLM edit can remain hidden by an HKCU value; this is not a failed write and the GUI does not automatically delete the user value.

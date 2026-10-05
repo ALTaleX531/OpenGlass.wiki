@@ -208,7 +208,7 @@ These contracts should remain true even if every private DWM class changes:
 - target mutation is one transaction;
 - physical hooks have one owner and replacement chains are explicit;
 - shutdown drains active calls before code or resources are released;
-- GUI write-location policy never narrows the runtime's HKCU-before-HKLM compatibility contract;
+- runtime lookup is independent of the editor scope: ordinary values use HKCU before HKLM, while color Overrides in either layer precede base values;
 - exact catalog records are selected by PE/CodeView identity, not version text alone;
 - private fields are accessed through typed projections;
 - architecture-private mechanics do not leak into shared business logic;

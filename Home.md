@@ -7,12 +7,14 @@ Windows 11 26H2 is supported starting with OpenGlass 3.0.2.3749. [Compatibility 
 ## User documentation
 
 - [Compatibility and DWM architectures](Compatibility-and-DWM-architectures)
+- [Configuration design principles](Configuration-design)
 - [Configuration and registry reference](Configuration-and-registry-reference)
-- [Preset packages](Preset-packages)
+- [Preset library and packages](Preset-packages)
 - [Troubleshooting and crash dumps](Troubleshooting-and-crash-dumps)
 
 ## Developer documentation
 
+- [Changelog](Changelog)
 - [Building OpenGlass](Building-OpenGlass)
 - [How OpenGlass renders glass](How-OpenGlass-renders-glass)
 - [DWM frame pipeline](DWM-frame-pipeline)

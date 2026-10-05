@@ -1,48 +1,86 @@
 # Configuration and registry reference
 
+For the operation boundaries and their rationale, see [Configuration design principles](Configuration-design).
+
 Use the OpenGlass GUI for normal configuration. Manual registry edits take effect only after a corresponding color/theme notification or an OpenGlass restart. Startup-only settings such as `DisabledHooks` always require a restart.
 
-The GUI writes settings immediately. **Save** keeps the current state, while **Revert** or closing the editor undoes unsaved changes. If the restore fails, the GUI reports the error and keeps the editor open. The GUI asks for administrator privileges at startup and keeps the original interactive user's identity even when alternate administrator credentials are used.
+The GUI writes settings immediately. **Save** accepts the current preview; **Revert** or closing the editor restores the net changes made by this GUI across both configuration layers and the separate Windows color state. No-op writes stay clean, and changing a value back removes its net change. Untouched external values are preserved. An external change to an already modified value does not discard its original rollback baseline. Failed restoration is reported and remains pending for retry. Esc is reserved for focused controls; it does not trigger global Revert.
 
-## Read order and GUI write locations
+The GUI requests administrator privileges at startup and preserves the original interactive user's identity, including when alternate administrator credentials are used. Service, symbol and diagnostic operations retain their own administrative targets and are independent of configuration Save/Revert.
 
-For each documented value, the injected DLL checks these locations in order for the current session:
+## Editing scope and read order
 
-1. `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM`
-2. `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\DWM`
-3. the built-in default
+The editor defaults to HKLM. Launch `OpenGlassGUI.exe --scope=hkcu` to edit the original interactive user's configuration, or use `--scope=hklm` explicitly. Scope values are case-insensitive; invalid values and conflicting duplicate arguments are rejected. The scope is fixed for the window's lifetime. The title shows `(HKLM)` or `(HKCU: user)`.
 
-The five Windows colorization properties can be overridden, so their full order is `HKCU Override → HKCU base → HKLM Override → HKLM base → default`.
+Hold **Shift** while clicking **More** to reveal **Switch to HKCU/HKLM view**. Save or Revert pending edits and finish symbol downloads before switching. The editor opens a replacement window in the same process, retaining the original user, window placement and selected tab without changing configuration or accent color.
 
-The official GUI and preset packages manage one system-wide OpenGlass configuration, while the Windows colorization values stay per user:
+The **System** tab follows the selected scope too: `DisableGlassOnBattery`, `GlassSafetyZoneMode` and `DisabledHooks` are ordinary OpenGlass settings. Administrator privileges do not select their hive. WER dump configuration on **Diagnostics** remains an independent HKLM operation.
 
-| GUI write location | Settings |
+Both layers use `SOFTWARE\Microsoft\Windows\DWM`. HKCU here means the original interactive user, not the elevated administrator account. Controls show and edit only the selected layer. Missing or invalid values show the control's local default; values from the other layer are never copied into ordinary controls. A yellow warning icon in HKLM means the current user's HKCU setting takes precedence; the machine setting remains editable. An information icon in HKCU means no valid user value exists and HKLM is inherited at runtime. An explicitly stored value equal to the default is still a local setting, not inheritance. Tooltips explain only the layer relationship, without exposing internal Override variants. Accent RGB remains separate original-user Windows state.
+
+Runtime lookup is independent of the editing scope:
+
+| Property | Lookup order |
 | --- | --- |
-| Original interactive user's `HKEY_USERS\<SID>\SOFTWARE\Microsoft\Windows\DWM` | `ColorizationColor`, `ColorizationAfterglow`, `ColorizationColorBalance`, `ColorizationAfterglowBalance`, and `ColorizationBlurBalance`, including each Override form |
-| `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\DWM` | Every other public OpenGlass setting exposed by the GUI |
+| Ordinary setting | HKCU → HKLM → built-in default |
+| Overridable colorization setting | HKCU Override → HKLM Override → HKCU base → HKLM base → built-in default |
 
-These are only the GUI's write locations; they do not restrict the DLL's lookup. Transformation packs, plug-ins, and manual configurations can still place any supported setting in either hive, and HKCU takes precedence.
+Invalid types are skipped. **Compatibility change:** a machine Override now takes precedence over a Windows user base value. Both Legacy and MILComp use this order.
 
-On every startup, the GUI checks for settings stored outside these locations. If it finds any, it offers to migrate them, preserving their effective values and backing up both hives first. If you decline, the configuration stays unchanged and the GUI exits. If a migration fails, the GUI tries to restore both hives, reports any rollback failure, and does not open the editor. When there is nothing to migrate, no prompt appears.
+For valid values, 3.1.0 restores the ordering used before `d6b4414` (2026-08-02), reversing the intermediate order used through 3.0.2. See the [five affected pairs and rollback guidance](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassGUI/Configuration.design.md#2-layer-display-inheritance-and-defaults) before upgrading.
 
-Missing values fall back to built-in defaults. Inactive and maximized variants inherit their base value, and inactive-maximized variants inherit the inactive value. A property's reset button removes its stored copies from both hives, restoring inheritance or the default.
+Ordinary non-color edits and resets affect only the selected layer; color selection has the explicit two-Override cleanup described below. **Default means no customization in this scope**: removing a value restores normal inheritance, so a value in the other layer may still apply. No registry marker suppresses inheritance. Inactive and maximized variants retain their existing base-value fallback rules. An HKLM edit can remain hidden by an HKCU value; this is not a failed write and the GUI does not automatically delete the user value.
+
+[Presets](Preset-packages) capture the effective configuration across both layers. Applying explicit values to HKLM removes only the original user's conflicting values for covered settings; harmless same-value entries remain. Applying to HKCU preserves HKLM. A preset default deletes only the target-layer value in either case. Windows base colors are handled separately, not removed as preset cleanup.
+
+## Restore defaults
+
+**Restore defaults...** in the bottom-left **More** menu removes all known OpenGlass custom settings in the current editing scope, including manual settings excluded from preset packages. It preserves Windows base colors, unknown values, the other layer and separate diagnostic settings. Default means no customization in this scope, so values inherited from the other layer can still apply.
+
+Reset is an immediate preview: **Save** accepts it and **Revert** restores the captured raw values. A failed reset rolls back only that attempt. HKLM reset requires an elevated token. The GUI reports when reset settings require a DWM restart or sign-out; it does not perform either automatically.
+
+## Optional merge
+
+**Merge into HKLM...** or **Merge into HKCU...** in the bottom-left **More** menu follows the current editing scope. Startup does not require migration or reject a configuration using both layers.
+
+The merge previews affected values, conflicts and source deletions using the current lookup order. It examines only HKLM and the original interactive user, preserves the five Windows base color values in both layers, and uses stable Override forms where needed for color configuration.
+
+- **Into HKLM:** copy the effective configuration into the machine layer, then remove corresponding valid OpenGlass user values. This direction requires an elevated token.
+- **Into HKCU:** establish the effective configuration in the original interactive user's layer and preserve all HKLM values for other users. This action does not itself require an elevated token; the GUI still elevates at startup.
+
+Merge is disabled while preview changes are pending; **Save** or **Revert** them first. A clean startup also permits merging, just like preset extraction. Merge does not offer an implicit Save/Revert choice. Confirming it starts a pending preview: **Save** accepts the merge, while **Revert** or closing restores the pre-merge configuration. The operation backs up affected raw values in both layers, including absence, and reports any failure to restore them.
 
 ## Colorization settings
+
+The following ten registry names are **OpenGlassGUI managed settings**. This is a GUI policy group, not a new registry value or a change to runtime compatibility.
+
+| Managed settings | GUI rule | Scope |
+| --- | --- | --- |
+| `ColorizationColor`, `ColorizationAfterglow` | Manual directly updates their RGB while preserving each alpha; Automatic obtains RGB through the shell refresh. | Always the original interactive user's HKCU, including HKLM editing/application. |
+| `ColorizationColorOverride`, `ColorizationAfterglowOverride` | Never capture, create or apply. Color operations always delete both variants in both hives; only checkpoint recovery may restore deleted values. | Original-user HKCU and HKLM, independent of the editing scope. |
+| `ColorizationColorBalance`, `ColorizationAfterglowBalance`, `ColorizationBlurBalance` | Ignore in new preset capture, schema 3 application and ordinary GUI editing. Never directly write or delete. Schema 3 fields are reported ignored and remain in the original digest; compatibility conversion is specified below. | Neither layer is edited. |
+| `ColorizationColorBalanceOverride`, `ColorizationAfterglowBalanceOverride`, `ColorizationBlurBalanceOverride` | The only balance configuration recorded and written by the GUI. Capture resolves explicit Overrides across both hives; absence means uncustomized. | Ordinary editing targets the selected layer; preset application and Merge retain their ordinary scope rules. |
+
+Compatibility exception: schema 1/2 import and explicit Merge may convert effective legacy base balances to balance Overrides when no valid explicit Override takes precedence. They write only Overrides to the selected target and preserve all base keys. This preserves old appearance settings; it does not authorize new preset capture to promote Windows-generated balances. The runtime still accepts manually configured base/Override values. Windows API side effects are separate from GUI configuration writes; the accepted base-balance updates remain possible. Color Override cleanup occurs during color selection/preset application, not as unsolicited startup cleanup or during an unrelated edit.
 
 | Key name | Type | Description |
 | --- | --- | --- |
 | `ColorizationColor(Override)`<br>`ColorizationColorInactive`<br>`ColorizationAfterglow(Override)` | DWORD | ARGB glass color (alpha is ignored). The Inactive color is used by Vista glass, and afterglow by Windows 7 glass. |
 | `ColorizationColorBalance(Override)`<br>`ColorizationAfterglowBalance(Override)`<br>`ColorizationBlurBalance(Override)` | DWORD | Windows 7 Aero composition parameters. |
-| `GlassOpacity`<br>`GlassOpacityInactive` | DWORD | Vista glass color intensity from 0–100%; default 63%. |
-| `ColorizationColorCaption` and its Inactive/Maximized variants | DWORD | Caption color in `0xBBGGRR`. `0xFFFFFFFF` uses the system color, `0xFFFFFFFE` reads the theme's `TEXTCOLOR`, and `0xFFFFFFFD` picks automatically. |
+| `GlassOpacity`<br>`GlassOpacityInactive` | DWORD | Vista glass color intensity from 0–100%; default 63%. The GUI also stores the Windows 7 intensity slider in `GlassOpacity`; Windows 7 rendering uses the three balance values. |
+| `ColorizationColorCaption` and its Inactive/Maximized variants | DWORD | Caption color in `0xBBGGRR`. `0xFFFFFFFF` uses the accent color, `0xFFFFFFFE` reads the theme's `TEXTCOLOR`, and `0xFFFFFFFD` picks automatically. |
 | `ColorizationOpaqueBlend` | DWORD | Controls whether the glass effect is opaque; default 0. |
 | `ColorizationBaseTransparent`<br>`ColorizationBaseMaximized`<br>`ColorizationBaseOpaque` | DWORD | ARGB blend base. `0xFFFFFFFE` selects automatically and `0xFFFFFFFF` reads theme `COLORIZATIONCOLOR`. |
 | `ColorizationOpaqueBlendPriority` | DWORD | `0` uses Vista selection, `1` uses Windows 7 selection, and `0xFFFFFFFF` selects from `GlassType`. |
 | `ColorizationOpacity` and its Inactive/Maximized variants | DWORD | Additional 0–100% glass blending factors. `0xFFFFFFFE` selects automatically and `0xFFFFFFFF` reads theme `COLORIZATIONOPACITY`. |
 
-The built-in Vista color presets write `ColorizationColorOverride` and derive `GlassOpacity` from the preset's alpha. The Windows 7 presets write the color, afterglow, and the three balance Override values. Neither kind changes opaque blend, reflection intensity, inactive colors, or the advanced blending settings; [preset packages](Preset-packages), by contrast, replace the wider configuration.
+The **Glass colors** page provides Vista and Windows 7 color presets and one intensity control. Detailed colorization controls have been removed; manual balance and other advanced registry settings remain supported.
 
-**Enable transparency** presents `ColorizationOpaqueBlend` inverted. The historical color-intensity controls use the classic 10–85% range, and Windows 7 values use the documented [`dwm_colorization_calculator`](https://github.com/ALTaleX531/dwm_colorization_calculator) conversion.
+The multicolor **Automatic** swatch sets the original user's AutoColorization=1 and synchronously sends the forced wallpaper-color request used by UpdateWallpaperTransition, retaining intensity. Fixed/custom swatches set it to 0, synchronize Explorer/Accent/AccentColorMenu only if permitted and different, then directly update both DWM RGB values while preserving their alpha. Both delete ColorizationColorOverride and ColorizationAfterglowOverride from original-user HKCU and HKLM, regardless of editing scope. ColorizationColor and ColorizationAfterglow target that user's HKCU even from an HKLM editor, so neither layer may retain a blocking color Override. Revert restores all four original values or absences. The new GUI does not create or apply either Override, including from old packages or Merge; rollback of its own deletion is the only write-back exception. They remain available to manual registry users at runtime. Access to both layers is required before changing colors; other users are not inspected. These original-user Windows operations are independent of editing scope. Color rollback restores mode/manual RGB through these mode-specific operations; Automatic recomputes from the current wallpaper. Direct Manual DWM writes and changed Accent values have raw backups. Automatic recomputes wallpaper RGB; palette/history and accepted side effects such as ColorPrevalence are not individually restored.
+
+The intensity slider stores its value in the selected layer's `GlassOpacity`. Windows 7 mode also derives the three balance Overrides; it does not use the color alpha as slider storage. Manual changes to balance values do not recalculate the stored slider position. Color presets do not reset unrelated reflection, inactive-color or advanced blending settings.
+
+**Enable transparency** presents `ColorizationOpaqueBlend` inverted. The color-intensity control uses the classic 10–85% range; Windows 7 balance conversion follows the repository's colorization calculator. Color operations check registry access and the capabilities needed by their forward and recovery paths before modification. Manual directly writes DWM RGB; Automatic requires the shell refresh path and reports failure if it is unavailable. Neither installs GUI color IAT hooks.
 
 ## Glass settings
 
@@ -81,3 +119,7 @@ The built-in Vista color presets write `ColorizationColorOverride` and derive `G
 | `DisableGlassOnBattery` | DWORD | Controls the response to Windows energy saver. `1` makes the rendered glass opaque while energy saver is active; `0` leaves its normal transparency unchanged. Default: `1`. |
 | `DisabledHooks` | DWORD | Disables handler hooks at startup: `0x1` CaptionTextHandler, `0x2` AccentOverrider, `0x4` GlassFrameHandler, `0x8` GlassReflectionHandler, `0x10` CaptionMetricsTweaker. Combine bits as needed; default `0` disables none. Changes require restarting OpenGlass. The AccentOverrider and GlassReflectionHandler bits currently have no effect on MILComp. |
 | `GlassSafetyZoneMode` | DWORD | Controls the extra rendering area used to protect blurred glass from occlusion clipping. `0` disables it, `1` applies it when the tracked glass coverage is visible, and `2` applies it for every otherwise eligible visual-tree draw. Values above `2` are clamped to `2`. Default: `1`. |
+
+Manual deliberately avoids SetUserColorPreference: its multi-step writes allow registry watchers to publish mixed or stale preferences and overwrite newer DWM RGB. The GUI directly writes DWM RGB and optionally synchronizes a changed AccentColorMenu when policy permits. It does not regenerate Start color, palette or history. Manual DWM persistence does not depend on watchers, although late external writes remain possible. Disabling automatic coloring or restoring Manual always writes AutoColorization=0, even for a previously absent value. See [Configuration design](Configuration-design#why-the-gui-avoids-setusercolorpreference) for the rationale and known limitations.
+
+Manual writes both original-user DWM RGB values directly and preserves each alpha. It first synchronizes AccentColorMenu only when neither PersonalColors_Background nor NoChangingStartMenuBackground blocks it and the requested opaque COLORREF differs. The policy check limits synchronization of the Windows accent preference for new selections; it does not disable direct OpenGlass DWM RGB writes. An equal Accent value is not written or journaled. Changed Accent and DWM values have independent raw backups, restored regardless of later policy changes. Capture reads ColorizationColor RGB. Automatic retains its shell request and rollback recomputes the current wallpaper color. See the core design for policy semantics and known limitations.

@@ -1,0 +1,26 @@
+# Changelog
+
+## 3.1.0.3831
+
+- **Configuration editing:** edit HKLM by default or the original user's HKCU, with layer-specific controls, reversible previews and optional merging. Startup no longer requires migration. Shift+More switches the editing view after pending changes are resolved. This restores user-layer editing discussed in [#350](https://github.com/ALTaleX531/OpenGlass/issues/350).
+- **Preset library:** capture effective configuration across both layers; review and trust ZIP imports before applying them. Schema 3 presets are scope-independent. Applied resources have fixed locations independent of the library, so updating or deleting a preset does not break current configuration or Revert. See [Preset library and packages](Preset-packages) for operations, format and licensing.
+- **Color handling:** store intensity in `GlassOpacity` and write balance Overrides without directly changing Windows base balances. Color choices remove both color Overrides from both layers. Manual writes the original user's DWM RGB while preserving each alpha and synchronizes a changed accent preference only when policy permits; Automatic requests wallpaper coloring. Background balance resets are described in [#4](https://github.com/ALTaleX531/OpenGlass/issues/4), [#265](https://github.com/ALTaleX531/OpenGlass/issues/265) and [#340](https://github.com/ALTaleX531/OpenGlass/issues/340); color masking is discussed in [#356](https://github.com/ALTaleX531/OpenGlass/issues/356). See [color settings](Configuration-and-registry-reference#colorization-settings) and [the design rationale](Configuration-design#why-the-gui-avoids-setusercolorpreference).
+- **Installer and interface:** the completion-page launch starts the GUI as the original user before its own authenticated elevation. The GUI gains a new Fluent-derived icon with embedded attribution.
+
+### Lookup compatibility
+
+Overridable values now resolve in this order:
+
+```text
+HKCU Override → HKLM Override → HKCU base → HKLM base → default
+```
+
+For valid values, this restores the order preceding `d6b4414` (2026-08-02). From that commit through 3.0.2, HKCU base masked HKLM Override. The affected bases are `ColorizationColor`, `ColorizationAfterglow`, `ColorizationColorBalance`, `ColorizationAfterglowBalance` and `ColorizationBlurBalance`, each with its corresponding `Override` variant. Ordinary settings still resolve HKCU → HKLM → default.
+
+Back up the configuration values in both DWM keys before upgrading. To retain a user base value's previous effect, remove the conflicting machine Override or manually put the intended value in the user's Override. GUI color choices remove both color Overrides from both layers, so manual color Overrides are not preserved by those operations. Revert undoes pending GUI changes; after Save, restoring old configuration requires the backup. Reinstalling an older binary changes lookup rules but does not undo saved registry edits.
+
+See [Configuration and registry reference](Configuration-and-registry-reference) for the editing, merge and managed-color rules. Existing schema 1/2 packages remain readable after validation and conversion; their original files and licensing are preserved.
+
+## 3.0.2.3749
+
+Adds Windows 11 26H2 support and fixes the inactive window border regression following KB5124010 ([#367](https://github.com/ALTaleX531/OpenGlass/issues/367)). Windows 11 26H1 uses the experimental MILComp implementation; see [Compatibility and DWM architectures](Compatibility-and-DWM-architectures).

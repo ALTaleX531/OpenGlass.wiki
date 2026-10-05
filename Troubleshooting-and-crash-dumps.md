@@ -10,6 +10,12 @@ If `uDWM.dll` or `dwmcore.dll` is outside its schema's version range, initializa
 
 Expand the compatibility dialog to see which module and symbols failed. Downloading the matching PDB can fix a missing symbol file, but it cannot fix unsupported layouts or calling conventions.
 
+## Diagnostic permissions
+
+Transparency and WER status queries do not require administrator privileges. GUI symbol downloads and WER configuration changes require elevation. Their controls are disabled without it, and the action handlers also check privileges; the rest of Diagnostics remains available. Selecting another symbol directory does not bypass this check. The default shared cache grants ordinary users read access, with write access reserved for administrators, SYSTEM and DWM.
+
+The current GUI still elevates at startup because the shared preset library is protected in ProgramData. Per-control permission checks do not change that startup policy.
+
 ## Symbols do not repair crashes
 
 OpenGlass first tries its built-in symbol catalog and falls back to matching public PDBs when needed. If automatic downloading fails, use the GUI's **Download symbols** action. It downloads the PDBs for the current `uDWM.dll` and `dwmcore.dll` into the selected cache folder (by default `%ProgramData%\OpenGlass\symbols`). It does not repair a DWM crash or change rendering behavior, and choosing a different download folder does not change the DLL's runtime cache path.

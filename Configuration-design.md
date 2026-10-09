@@ -21,7 +21,9 @@ For valid values, 3.1.0 restores the order used before `d6b4414` (2026-08-02). B
 | Restore defaults | Remove known OpenGlass customizations from this layer; another layer may still determine the result. |
 | Save / Revert | Accept the preview, or undo this GUI's net changes. Neither modifies saved presets. |
 
-The bottom-left **More** menu normally contains **Merge into HKLM/HKCU...** and **Restore defaults...**; Shift reveals the scope switch described below. Save and Revert remain visible on the right.
+The bottom-left **More** menu normally contains **Merge into HKLM/HKCU...** and **Restore defaults...**; holding Shift while opening it also reveals **Sync** and the scope switch described below. Save and Revert remain visible on the right.
+
+**Sync** reloads the editing layer's controls and notices, original-user Windows color state, preset library, transparency/power diagnostics and dwm.exe WER configuration. Sync requires a clean preview: pending configuration, Windows-color and resource changes, including pending recovery, must be saved or reverted first. The menu and action entry point enforce the same condition. Sync does not journal unrelated external changes and never saves or reverts implicitly. It does not write configuration, request an accent refresh or notify DWM. It is unavailable during a preview operation or shutdown. Preset enumeration retains the existing Refresh recovery/cleanup behavior; symbol-download progress and selected inputs remain unchanged.
 
 Holding **Shift** while opening **More** also reveals **Switch to HKCU/HKLM view**. It requires no pending edits or symbol download and never implicitly saves or reverts. The replacement window keeps the original user identity, session editor lock, placement and selected tab; switching itself changes no configuration or accent color.
 

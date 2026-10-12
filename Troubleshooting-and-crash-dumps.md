@@ -34,7 +34,7 @@ If glass renders but stays opaque, open the GUI's **Diagnostics** tab and refres
 
 - the original interactive user's Windows transparency setting;
 - the effective `ColorizationOpaqueBlend` value and whether it came from HKCU, HKLM, or the default;
-- the current effective Windows power mode;
+- whether Windows Battery Saver or Energy Saver is active, using the same query as the renderers;
 - the effective `DisableGlassOnBattery` value and its source; and
 - the resulting reason that transparency is enabled or suppressed.
 

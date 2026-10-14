@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Windows transparency:** the GUI controls the original user's `EnableTransparency` by default. Presets retain the `ColorizationOpaqueBlend` field and map its boolean inversely; Default explicitly enables transparency. Preview and recovery never delete the Windows preference. `--no-system-transparency` restores the ordinary DWM mapping. See [the mapping and recovery rules](Configuration-and-registry-reference#colorization-settings).
+- **Automatic intensity:** explicit Automatic selection uses the native wallpaper calculation's alpha for `GlassOpacity` and Windows 7 balances. The theme extension retains native alpha while using the Shell's applied RGB. Later wallpaper changes remain a separate Windows behavior; see [the alpha limitation](Configuration-design#native-alpha-and-later-wallpaper-changes).
+- **Accent publication:** GUI preview no longer explicitly synchronizes `AccentColorMenu`. Save publishes the current RGB regardless of color-selection policy, skipping equal values and retaining retryable recovery on failure. Actual Shell side effects during Automatic still participate in recovery. The extension separately follows the native setter's persistence flag, which is not exclusive to Save.
+
 ## 3.1.0.3901
 
 - **Configuration editing:** edit HKLM by default or the original user's HKCU, with layer-specific controls, reversible previews and optional merging. Startup no longer requires migration. Shift+More switches the editing view after pending changes are resolved. This restores user-layer editing discussed in [#350](https://github.com/ALTaleX531/OpenGlass/issues/350).

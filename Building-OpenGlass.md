@@ -74,6 +74,10 @@ The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and 
 
 Both jobs use `.github/actions/prepare-build/` for MSBuild, NuGet and vcpkg preparation. `VCPKG_COMMIT` pins vcpkg itself, including its helper scripts, and `VCPKG_FORCE_DOWNLOADED_BINARIES=1` selects that revision's specified build-tool versions. This keeps runner image updates to vcpkg, system CMake or PowerShell from changing these ABI inputs between jobs. The cache identity includes the pinned revision and tool selection; fallback caches still pass through vcpkg's ABI validation. Compiler changes can still legitimately require rebuilding dependencies. Dependency caches are saved before compilation so Build can reuse packages restored or built by Verify. Each job uploads its own MSBuild binary log on failure when one exists.
 
+Both jobs build in `github.workspace` using the same dependency configuration and cache paths. Release builds trim repository and Windows SDK prefixes from embedded file names; the CI triplet also passes source-root trimming flags to dependency builds. SourceLink uses the project's trimmed source paths. PDBs retain full debug information and SourceLink; compiler and linker records can still contain absolute checkout paths, and prebuilt toolchain libraries can retain their vendor's paths.
+
+Keep `#include` path casing consistent with the filenames stored in Git so SourceLink URLs resolve correctly on GitHub.
+
 Every successful Build job uploads a separate Actions artifact named `v<OpenGlassProductVersion>-theme-extension-unsigned`, retained for seven days. It contains exactly:
 
 ```text

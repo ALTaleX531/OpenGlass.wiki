@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.0.4043
 
 - **Developer theme extension:** add a single unsigned DLL for Windows theme application and the classic color page, including the transparency checkbox, localized swatch labels, Automatic RGB alignment with the Shell and OpenGlass color/balance writes. Developers build and manage its registration themselves. It participates in solution/CI builds but is excluded from installer packages and uploaded artifacts. See [Windows theme integration](Windows-theme-integration).
 - **Windows transparency:** the GUI controls the original user's `EnableTransparency` by default. Presets retain the `ColorizationOpaqueBlend` field and map its boolean inversely; Default explicitly enables transparency. Preview and recovery never delete the Windows preference. `--no-system-transparency` restores the ordinary DWM mapping. See [the mapping and recovery rules](Configuration-and-registry-reference#colorization-settings).

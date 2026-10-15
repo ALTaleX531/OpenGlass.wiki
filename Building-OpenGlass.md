@@ -55,7 +55,7 @@ To build only the theme extension, run:
 msbuild OpenGlassThemeExtension/OpenGlassThemeExtension.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
-The default output is `Build\x64\Release\common\OpenGlassThemeExtension.dll`. Developers compile it themselves; its DLL and PDB are not uploaded as CI artifacts. It remains part of full solution builds and produces an unsigned DLL without an Inno Setup dependency. Building does not register it. See [Windows theme integration](Windows-theme-integration) for customization, manual installation and lifetime management.
+The default output is `Build\x64\Release\common\OpenGlassThemeExtension.dll`. Developers can compile it themselves or download the separate unsigned DLL/PDB artifact described under [Automated CI](#automated-ci). It remains part of full solution builds and produces an unsigned DLL without an Inno Setup dependency. Building or downloading does not register it. See [Windows theme integration](Windows-theme-integration) for customization, manual installation and lifetime management.
 
 ## ReleaseSigned
 
@@ -67,20 +67,36 @@ Signing credentials, certificate-provider authentication, formal tags, and GitHu
 
 ## Automated CI
 
-The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches:
+The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches. Its two jobs run in order:
 
-- Pull requests run the Python tests, projection Symbol validation for both architectures, a Release solution build including the theme extension, the non-injecting C++ tests, and output and source-tree checks. They do not package.
-- Pushes to `main` run the same checks and also package and upload the unified, unsigned installer and symbol archive.
-- Manual runs have a `package_artifacts` switch, which is on by default.
+1. **Verify** runs the Python tests and projection Symbol validation for both architectures, then builds only `OpenGlassTests.vcxproj` and runs its non-injecting C++ tests. A failed check or test prevents Build from starting.
+2. **Build** runs after Verify succeeds and builds the full Release x64 solution, including both DWM architectures and the theme extension. It checks outputs and the source tree, then uploads the applicable artifacts. `OpenGlassRenderTest` is built, not run as an automated test.
 
-Packaged runs upload a single Actions artifact named `v<OpenGlassProductVersion>-unsigned`, retained for seven days. It contains exactly:
+Both jobs use `.github/actions/prepare-build/` for MSBuild, NuGet and vcpkg preparation. `VCPKG_COMMIT` pins vcpkg itself, including its helper scripts, and `VCPKG_FORCE_DOWNLOADED_BINARIES=1` selects that revision's specified build-tool versions. This keeps runner image updates to vcpkg, system CMake or PowerShell from changing these ABI inputs between jobs. The cache identity includes the pinned revision and tool selection; fallback caches still pass through vcpkg's ABI validation. Compiler changes can still legitimately require rebuilding dependencies. Dependency caches are saved before compilation so Build can reuse packages restored or built by Verify. Each job uploads its own MSBuild binary log on failure when one exists.
+
+Every successful Build job uploads a separate Actions artifact named `v<OpenGlassProductVersion>-theme-extension-unsigned`, retained for seven days. It contains exactly:
+
+```text
+OpenGlassThemeExtension.dll
+OpenGlassThemeExtension.pdb
+```
+
+The workflow checks that both files are nonempty and that the DLL is unsigned. This artifact is available for pull requests, pushes and manual runs, including when `package_artifacts` is disabled. It is a developer test build; it is not added to formal Release assets or the main installer. Follow [Windows theme integration](Windows-theme-integration) for manual registration and lifetime management.
+
+Installer packaging remains separate:
+
+- Pull requests do not package the installer or the main symbol archive.
+- Pushes to `main` package and upload both.
+- Manual runs use the `package_artifacts` switch, which is on by default and only controls installer/symbol packaging.
+
+Packaged runs additionally upload `v<OpenGlassProductVersion>-unsigned`, retained for seven days. It contains exactly:
 
 ```text
 OpenGlassSetup.exe
 OpenGlassSymbols.zip
 ```
 
-The workflow also checks that both staged DWM DLLs carry the expected architecture description, that the delivered DWM DLLs, Host, GUI and installer are unsigned, and that the symbol ZIP contains exactly the four nonempty PDBs listed above. The theme extension is compiled with the solution, while its DLL and PDB remain outside artifacts. The artifact name does not create a Git tag or GitHub Release, and CI never runs `ReleaseSigned` or touches signing credentials.
+The workflow also checks that both staged DWM DLLs carry the expected architecture description, that the delivered DWM DLLs, Host, GUI and installer are unsigned, and that the symbol ZIP contains exactly the four nonempty PDBs listed above. The theme extension DLL and PDB remain outside these packages. Neither artifact creates a Git tag or GitHub Release, and CI never runs `ReleaseSigned` or touches signing credentials.
 
 ## Tests
 

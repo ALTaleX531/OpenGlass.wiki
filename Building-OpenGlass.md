@@ -11,6 +11,14 @@
 
 Run `vcpkg integrate install` once for your developer environment, then run the commands below from the repository root in a Visual Studio developer shell.
 
+Restore the shared NuGet packages before the first build, including when building only the theme extension or tests:
+
+```powershell
+msbuild OpenGlass.slnx /m /t:Restore /p:Configuration=Release /p:Platform=x64 /p:RestorePackagesConfig=true
+```
+
+The extension and test projects reuse the packages restored from the main projects' `packages.config` files. This is the same restore step used by CI; it does not compile the solution.
+
 ## Solution build
 
 ```powershell

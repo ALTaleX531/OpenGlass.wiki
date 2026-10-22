@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0.4047
+
+- **Custom theme atlas:** match `DWMWindow` themes by class so atlas replacement survives theme-cache changes.
+- **Configuration loading:** apply machine settings and defaults when the session is inactive or its user registry is unavailable.
+- **Build and CI:** separate verification from full builds and trim source paths while preserving SourceLink. See [the build guide](Building-OpenGlass#automated-ci).
+
 ## 3.1.0.4043
 
 - **Developer theme extension:** add a single unsigned DLL for Windows theme application and the classic color page, including the transparency checkbox, localized swatch labels, Automatic RGB alignment with the Shell and OpenGlass color/balance writes. Developers customize it from source or use the separate unsigned CI DLL/PDB artifact, and manage its registration themselves. It participates in solution/CI builds but is excluded from installer packages and formal Release assets. See [Windows theme integration](Windows-theme-integration).

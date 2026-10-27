@@ -94,6 +94,12 @@ The intensity slider stores its value in the selected layer's `GlassOpacity`. Wi
 
 **Enable transparency** displays Windows transparency by default; `--no-system-transparency` instead presents the selected layer's `ColorizationOpaqueBlend` inverted. The color-intensity control uses the classic 10–85% range; Windows 7 balance conversion follows the repository's colorization calculator. Color operations check registry access and the capabilities needed by their forward and recovery paths before modification. Manual directly writes DWM RGB; Automatic and its recovery require the original user's Explorer; leaving Automatic also checks that recovery capability before mutation. An unavailable DWM notification receiver does not itself block editing or recovery. Neither installs GUI color IAT hooks.
 
+## Accent compatibility
+
+The **Override accent** setting replaces eligible Accent blur and acrylic surfaces with OpenGlass effects on both renderers, without altering Windows accent RGB. It does not replace independently composed application backdrops or affect client blur. On the **System** tab, the **Compatibility mitigations** section contains the checkbox **Limit accent override to supported shell windows**, enabled by default. This permits taskbars, tagged Start menus, supported jump lists, taskbar thumbnails, and notification overflow, while leaving ordinary menus and drop-downs on native effects.
+
+Clearing the checkbox allows other eligible Accent windows to use OpenGlass effects, though applications can opt out individually. Developers can configure window properties directly as described in [How OpenGlass renders glass](How-OpenGlass-renders-glass#application-window-properties). Changing this mitigation does not enable Override accent by itself.
+
 ## Glass settings
 
 | Key name | Type | Description |

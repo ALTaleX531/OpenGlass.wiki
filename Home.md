@@ -19,7 +19,6 @@ Windows 11 26H2 is supported starting with OpenGlass 3.0.2.3749. [Compatibility 
 - [Windows theme integration — developer extension](Windows-theme-integration)
 - [How OpenGlass renders glass](How-OpenGlass-renders-glass)
 - [DWM frame pipeline](DWM-frame-pipeline)
-- [Porting OpenGlass to new Windows builds](Porting-OpenGlass-to-new-Windows-builds)
 - [Maintaining DWM projections](Maintaining-DWM-projections)
 - [Pre-resolved symbol catalog](Pre-resolved-symbol-catalog)
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0.4146
+## 3.1.0.4201
 
 - **MILComp:** restore Aero Peek glass frames, fades, and reflections, and fix preview shifting, clipping, and window reflection parallax.
 - **MILComp:** implement accent blur and acrylic overrides, and fix opaque whole-client blur and incorrect client-blur reflection movement under DPI scaling.
@@ -18,6 +18,7 @@
 - **Shared DWM runtime:** unify entry, engine lifecycle, coverage storage, kernel calculations, caption sizing, centering, clone-state and glow-parameter helpers across Legacy and MILComp while retaining architecture-specific hooks, typed occlusion queries and MILComp-only `ForceRender` calls. See [DWM architectures](Compatibility-and-DWM-architectures#installer-and-dwm-architectures).
 - **Projection tools:** select CPU separately from the DWM backend, select platform range groups and whole catalog overrides, and isolate acquisition caches. See [CPU target selection](https://github.com/ALTaleX531/OpenGlass/blob/main/tools/README.md#cpu-target-selection).
 - **Caption glow:** fix DWrite glow clipping and oversized shadow render targets.
+- **Diagnostics:** correct trimmed source paths and SourceLink mappings, and restore module names in failure logs.
 
 ## 3.1.0.4047
 

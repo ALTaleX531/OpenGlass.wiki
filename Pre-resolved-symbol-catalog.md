@@ -2,7 +2,9 @@
 
 Users should normally expect OpenGlass to download matching symbol files (PDBs) during setup or after Windows updates. Because Windows updates often arrive faster than catalog releases, built-in catalogs are only an optimization. An exact catalog match skips PDB loading and downloading for that module. Otherwise, OpenGlass resolves matching PDBs, reuses matching files in the runtime cache, and downloads missing files from Microsoft Symbol Server. Offline systems must cache matching PDBs in advance if the catalog misses.
 
-The catalog includes uDWM.dll and dwmcore.dll 10.0.20348.2582 for Windows Server 2022. Other revisions use matching PDBs when their identities are absent from the catalog. See the [symbol download guidance](Troubleshooting-and-crash-dumps#symbols-do-not-repair-crashes).
+The catalog includes uDWM.dll and dwmcore.dll 10.0.20348.2582 for Windows Server 2022. Other revisions use matching PDBs when no catalog identity matches. See the [symbol download guidance](Troubleshooting-and-crash-dumps#symbols-do-not-repair-crashes).
+
+uDWM.dll 10.0.28000.1896 has no catalog record, and its matching PDB was unavailable from Microsoft Symbol Server as of 2026-10-28. See [known availability limits](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/SymbolCatalogs/README.md#known-availability-limits) for developer details.
 
 Catalog evidence verifies exact name and RVA resolution only, and does not guarantee private ABI compatibility or runtime operating-system support.
 

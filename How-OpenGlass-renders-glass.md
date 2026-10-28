@@ -105,6 +105,10 @@ Ordinary opaque content lets DWM skip rendering whatever is behind it. Glass is 
 
 OpenGlass maintains a depth-aware glass coverage set tracking device-space Z and coverage for marked glass, preserving behind-glass contributors, applying blur sampling expansion, cleaning up on destruction, preserving ordinary occlusion outside required regions, and maintaining bounded safety-zone behavior when native decisions are too narrow. See [Occlusion: a simulated draw](DWM-frame-pipeline#4-occlusion-a-simulated-draw).
 
+## Themed window bounds
+
+`GlassFrameIntegrity` aligns recording borders, thumbnails, and transition bounds with the visible themed frame on both renderers, excluding shadows. Bounds refresh when OpenGlass loads or unloads, or when the theme or atlas changes, without waiting for a resize or mouse movement. Native coordinate conversion, maximized clipping, and frozen clone margins are preserved, independently of the selected glass effect. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
+
 ## Legacy implementation: mark a MIL draw command
 
 The Legacy architecture uses the native MIL draw-stream path.

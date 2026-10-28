@@ -8,6 +8,7 @@
 - **Accent compatibility:** limit overrides to supported shell windows by default, with a restriction toggle and an application opt-out. See [Accent compatibility](Configuration-and-registry-reference#accent-compatibility).
 - **Window appearance:** add application properties to override active and maximized appearance on both renderers, and remove Legacy Accent's forced-active assumption while keeping active/inactive appearance synchronized. See [application window properties](How-OpenGlass-renders-glass#application-window-properties).
 - **Window frames:** preserve application-defined extended-frame margins with a non-zero top margin when removing system backdrops.
+- **Custom themes:** fix recording border, thumbnail, and maximize/restore animation bounds, including delayed refresh when OpenGlass loads or unloads or the theme or atlas changes.
 - **Accent animations:** fix backgrounds becoming transparent in cloned windows.
 - **Previews:** fix missing caption-button glyphs, glass borders, and black Accent backgrounds on Windows 10 1809 and 1903, and omit unwanted Accent blur from glass-only previews.
 - **Accent lifecycle:** fix an initialization crash and resource leaks after closing overridden windows.

@@ -107,7 +107,7 @@ OpenGlass maintains a depth-aware glass coverage set tracking device-space Z and
 
 ## Themed window bounds
 
-`GlassFrameIntegrity` aligns recording borders, thumbnails, and transition bounds with the visible themed frame on both renderers, excluding shadows. Bounds refresh when OpenGlass loads or unloads, or when the theme or atlas changes, without waiting for a resize or mouse movement. Native coordinate conversion, maximized clipping, and frozen clone margins are preserved, independently of the selected glass effect. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
+`GlassFrameIntegrity` aligns recording borders, thumbnails, and transition bounds with the visible themed frame on both renderers, excluding shadows. Bounds and the window's content clip refresh after atlas layout changes, including restoration from minimization. Loading or unloading OpenGlass and changing the theme or atlas take effect without waiting for a resize or mouse movement. Native coordinate conversion, maximized clipping, and frozen clone margins are preserved, independently of the selected glass effect. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
 
 ## Legacy implementation: mark a MIL draw command
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0.4206
+
+- Fix clipped window contents after restoring minimized system-backdrop windows.
+
 ## 3.1.0.4201
 
 - **MILComp:** restore Aero Peek glass frames, fades, and reflections, and fix preview shifting, clipping, and window reflection parallax.

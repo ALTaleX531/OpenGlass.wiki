@@ -107,7 +107,7 @@ OpenGlass maintains a depth-aware glass coverage set tracking device-space Z and
 
 ## Themed window bounds
 
-`GlassFrameIntegrity` is temporarily disabled on both renderers pending a redesign. Recording borders, thumbnails and transition bounds use DWM's native behavior. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
+`GlassFrameIntegrity` aligns recording borders, full-window thumbnails and transition bounds with custom window frames, excluding their shadows while preserving native window-content clipping and clone state. Theme and atlas changes refresh existing borders and thumbnails. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
 
 ## Legacy implementation: mark a MIL draw command
 

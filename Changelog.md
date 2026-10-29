@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0.4221
+
+- Restore recording-border, thumbnail and transition bounds for custom window frames without changing window-content clipping.
+
 ## 3.1.0.4208
 
 - Fix startup crashes caused by changes in DWM instruction ordering and extend crash-loop protection to cover crashes during initialization.

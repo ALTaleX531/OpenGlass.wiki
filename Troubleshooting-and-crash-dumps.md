@@ -6,6 +6,8 @@ OpenGlass hooks private DWM internals. A crash can make the desktop flash, resta
 
 Hold <kbd>Ctrl</kbd>+<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> to terminate DWM if the system becomes unresponsive. Windows normally restarts it.
 
+DWM crashes can trigger the recovery dialog. **Abort** stops the service. **Retry** tries loading again. **Ignore** leaves the current replacement DWM process running without OpenGlass.
+
 Before risky testing, make sure WinRE or Safe Mode is available, and keep the BitLocker recovery key, a restore point or image, and the previous matching Host/DLL pair within reach.
 
 ## Compatibility warnings and projection failures

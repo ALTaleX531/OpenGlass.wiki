@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0.4208
+
+- Fix startup crashes caused by changes in DWM instruction ordering and extend crash-loop protection to cover crashes during initialization.
+- Temporarily disable GlassFrameIntegrity pending a redesign.
+
 ## 3.1.0.4206
 
 - Fix clipped window contents after restoring minimized system-backdrop windows.

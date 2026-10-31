@@ -86,14 +86,9 @@ Signing credentials, certificate-provider authentication, formal tags, and GitHu
 
 ## Automated CI
 
-The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches. Its two jobs run in order:
+The `CI` workflow runs on pull requests targeting `main`, pushes to `main`, and manual dispatches. Its single **Build** job builds the full Release x64 solution, including both DWM architectures and the theme extension, checks outputs and the source tree, and uploads the applicable artifacts. Projection generation validates schemas and consumers during the build. CI does not execute Python or C++ tests or repeat the projection validators separately. `OpenGlassTests` and `OpenGlassRenderTest` are compiled as solution projects without being run.
 
-1. **Verify** runs the Python tests and projection Symbol validation for both architectures, then builds only `OpenGlassTests.vcxproj` and runs its non-injecting C++ tests. A failed check or test prevents Build from starting.
-2. **Build** runs after Verify succeeds and builds the full Release x64 solution, including both DWM architectures and the theme extension. It checks outputs and the source tree, then uploads the applicable artifacts. `OpenGlassRenderTest` is built, not run as an automated test.
-
-Both jobs prepare MSBuild, NuGet, and vcpkg via `.github/actions/prepare-build/`. See [Windows dependency reuse](https://github.com/ALTaleX531/OpenGlass/blob/main/.github/actions/prepare-build/README.md) for cache details. Each job uploads its own MSBuild binary log on failure when one exists.
-
-Both CI jobs use `github.workspace` with the same dependency configuration and cache paths.
+Build prepares MSBuild, NuGet, and vcpkg once via `.github/actions/prepare-build/`. See [Windows dependency reuse](https://github.com/ALTaleX531/OpenGlass/blob/main/.github/actions/prepare-build/README.md) for cache details. It uploads its MSBuild binary log on failure when one exists.
 
 Release and ReleaseSigned produce repository-relative source names without a leading separator. They also trim Windows SDK prefixes. Debug preserves full source paths, and CI passes trimming flags to dependency builds. PDBs retain full debug information and SourceLink, which matches trimmed repository paths. Compiler and linker records can still contain absolute checkout paths, and prebuilt libraries can retain vendor paths.
 
@@ -122,6 +117,8 @@ OpenGlassSymbols.zip
 The theme extension DLL and PDB remain outside these packages. Neither artifact creates a Git tag or GitHub Release, and CI never runs `ReleaseSigned` or touches signing credentials.
 
 ## Tests
+
+Complete relevant tests locally before pushing. `OpenGlassTests` is a local test workspace maintained around current development needs, without a long-term regression-coverage or product-quality guarantee. Actual target-system behavior is the primary acceptance criterion for runtime changes; builds and local test results do not substitute for exercising the affected DWM, service, GUI or desktop path. Record observed results and identify any target-system validation that was not run.
 
 For exact validation commands, see [tests/README.md](https://github.com/ALTaleX531/OpenGlass/blob/main/tests/README.md), [OpenGlassTests/README.md](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassTests/README.md), and [Maintaining DWM projections](Maintaining-DWM-projections#validation-commands).
 

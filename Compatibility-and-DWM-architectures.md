@@ -11,8 +11,6 @@
 | Windows 11 26H1 | 28000 | MILComp | Experimental |
 | Windows Server 2022 | 20348 | Legacy | Supported |
 
-OpenGlass 3.0.2.3749 adds official support for Windows 11 26H2 and fixes the inactive window border regression reported after KB5124010 ([issue #367](https://github.com/ALTaleX531/OpenGlass/issues/367)).
-
 MILComp remains experimental because some features are not yet implemented, and the [configuration reference](Configuration-and-registry-reference) notes which settings it does not fully support.
 
 Only the General Availability versions above are supported. OpenGlass supports x64 Windows only. Windows Insider builds, other prerelease versions, and Windows Server versions other than 2022 are unsupported, and running OpenGlass on them can crash DWM.

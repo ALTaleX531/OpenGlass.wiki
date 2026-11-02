@@ -33,7 +33,7 @@ The marker carries geometry and window state to the custom draw. Dirty and occlu
 
 ## Native backdrop blur is the simpler option
 
-Windows.UI.Composition's [`CompositionBackdropBrush`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.compositionbackdropbrush), introduced in Windows 10 build 14393, feeds the content behind a visual into an effect graph, so blur and related effects are available through the composition API.
+Windows.UI.Composition's [`CompositionBackdropBrush`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.compositionbackdropbrush) feeds the content behind a visual into an effect graph, so blur and related effects are available through the composition API.
 
 The former OpenGlass `dcomp` branch used this model. Windows owns the backdrop brush, effect graph, resource scheduling, and compositor integration, which cuts down the private-renderer work.
 
@@ -80,7 +80,7 @@ The ideal interception point exposes, or can reliably reach:
 - a point inside the active BeginDraw/render pass
 - a way to suppress the ordinary solid draw or restore DWM state afterward.
 
-An arbitrary `ID2D1DeviceContext` is not enough. DWM owns multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets, and OpenGlass must render against the target selected by the current desktop drawing context. The current implementation verifies the drawing context's device target and obtains the target bitmap or D3D render-target resources from that active path.
+An arbitrary `ID2D1DeviceContext` is not enough. DWM owns multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets, and OpenGlass must render against the target selected by the current drawing context. It obtains the target bitmap or D3D render-target resources from that active path, rather than assuming a process-wide desktop target.
 
 The hook must also preserve all D2D/D3D state it changes: transform, primitive blend, antialias mode, target, viewport, shaders, bindings, and resource hazards. Backdrop rendering often has to read pixels that are also part of the current output, so copying or sampling must avoid read/write aliasing and use bounds derived from the current target.
 
@@ -123,7 +123,7 @@ The Legacy architecture uses the native MIL draw-stream path.
 
 The main glass brush encodes a small marker in its floating-point alpha bits through `GlassInfra::AlphaChannelReinterpreter`. The marker records that the brush is OpenGlass glass, together with the active and maximized state, and travels as an ordinary brush property through the MIL channel. The reflection marker is an image-brush state that dwmcore can recognize, having a null image source and an empty viewbox, while its other properties carry the reflection opacity and viewport.
 
-On Windows 10 1809 and 1903, preview clones retain native caption-button bitmap and glyph states. Full-window previews use the non-client frame, whereas glass-only previews retain their squeegee selection. Full-window overridden Accent clones capture their rendered instructions and children rather than recreating a native fill, while glass-only passes omit that background and retain the native Accent border and shadow inventory. On Legacy builds 26100 and newer, OpenGlass temporarily selects a transparent Accent policy for glass-only clones of tracked overridden source Accent state 1, then restores the source policy before returning. Builds 19041, 20348, 22000, and 22621 follow native clone behavior.
+Preview clones retain caption-button glyphs and the appropriate frame inventory. Full-window previews include the non-client frame and overridden Accent background; glass-only previews keep the theme frame, border and shadow without duplicating background blur. Any temporary source-state changes made during cloning are restored before returning, and native animation and ownership remain intact.
 
 Relevant code:
 
@@ -164,21 +164,15 @@ Relevant code:
 - [`GlassCoverageSet.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/GlassCoverageSet.cpp)
 - [`GlassSafetyZoneLayer.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/GlassSafetyZoneLayer.cpp)
 
-## A useful failed prototype: ShapeVisual plus FillShapeWithBrush
+## Carrier selection
 
-The first MILComp design used a Windows.UI.Composition `ShapeVisual`, a special brush, and dwmcore's `CDrawingContext::FillShapeWithBrush` to replace the non-client background. The investigation is recorded in [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
+The MILComp carrier must participate in native occlusion collection and expose its glass marker when the current desktop target is available. A draw hook with access to a D2D/D3D context alone does not meet those requirements: the context can belong to an intermediate or offscreen pass.
 
-The prototype was abandoned even though it could produce glass in some cases:
-
-1. **Missing occlusion coverage.** In the examined implementation, `ShapeVisual` did not override `CVisual::CollectOcclusion`. Its vtable reached the empty base implementation.
-2. **Too many additional layouts.** Supplying coverage required recovering the shape through a private object graph, adding several version-sensitive fields for one feature.
-3. **Unreliable target selection.** HDR could use draw-list rendering, and some passes used intermediate buffers. Access to a D2D/D3D context did not establish that the desktop back buffer was selected.
-
-The current design uses a rectangle visual with a distinctive combined-geometry clip. Native visual and brush collection provide the occlusion path, and the color-brush draw supplies the rendering hook.
+The rectangle visual and distinctive combined-geometry clip provide both boundaries. Native visual and brush collection supply coverage, and the color-brush draw supplies geometry and the active target. The earlier prototype investigation is recorded in [issue #260](https://github.com/ALTaleX531/OpenGlass/issues/260).
 
 ## MILComp implementation: mark a composition visual and clip
 
-The MILComp architecture targets build 28000 and later, whose compositor no longer offers the Legacy MIL brush pipeline described above. It remains experimental while features are incomplete. Its composition visuals carry state to the same shared glass realizers.
+MILComp uses composition visuals in place of Legacy MIL draw commands to carry state to the same shared glass realizers. See [Compatibility and DWM architectures](Compatibility-and-DWM-architectures) for the supported build ranges and feature status.
 
 ### MILComp control side
 
@@ -229,7 +223,7 @@ The data structures differ from Legacy, but the invariant is the same: mark glas
 
 `GlassKernel` calculates reflection viewport placement, RTL mirroring, parallax, and scaling for both renderers. Legacy converts its native double-precision scale at the brush boundary, while each renderer retains its own brushes, visuals, and resource lifetimes.
 
-When using native Accent clones, both renderers preserve the source Accent's parent-visibility state, allowing native background updates during animations. This repair follows AccentOverrider hook enablement independently of Accent eligibility or opt-out status. It preserves native clone options, animation opacity, and resource ownership. Native state-3 clone exclusion on builds 19041 and 20348 is retained.
+When using native Accent clones, both renderers preserve the source Accent's parent-visibility state, allowing native background updates during animations. This follows AccentOverrider hook enablement independently of Accent eligibility or opt-out status. Native clone exclusions, animation opacity and resource ownership remain intact.
 
 | Concern | Legacy | MILComp | Stable idea |
 | --- | --- | --- | --- |

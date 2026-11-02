@@ -15,3 +15,5 @@ For build instructions, installation, updates, unregistration, and user-observab
 <a id="registration-and-coverage"></a>
 
 For internal COM activation, hooking boundaries, DUI projection, and color calculation architecture, see the implementation contract in [Design.md](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassThemeExtension/Design.md).
+
+The extension's private UI and COM dependencies have their own compatibility scope. Core DWM support, registration success and available imports alone do not establish that those native layouts and call paths are compatible.

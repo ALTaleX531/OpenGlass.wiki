@@ -158,6 +158,8 @@ Relevant code:
 
 `GlassIntegrity` observes marked solid geometry during `COcclusionContext` processing and records depth-aware glass coverage. It expands dirty inputs by the blur radius, keeps optimizations from dropping nodes that contribute to glass, and uses bounded safety-zone layers where needed. The coverage set is tied to native occlusion objects and cleaned up with them.
 
+Swap-chain content contributing to visible blur must remain in the composed desktop rather than a separate hardware overlay. Overlay eligibility is checked against depth-aware glass coverage, preserving native eligibility outside the regions needed for blur.
+
 Relevant code:
 
 - [`Architecture/Legacy/GlassIntegrity.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Architecture/Legacy/GlassIntegrity.cpp)

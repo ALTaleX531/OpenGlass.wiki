@@ -1,9 +1,10 @@
 # Changelog
 
-## 3.1.0.4223
+## 3.1.0.4226
 
 - Restore recording-border, thumbnail and transition bounds for custom window frames without changing window-content clipping.
 - Fix DWM crashes when a window title contains a line break.
+- **Legacy:** keep swap-chain content beneath blurred glass in desktop composition.
 
 ## 3.1.0.4208
 

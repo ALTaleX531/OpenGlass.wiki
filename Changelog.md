@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0.4258
+
+- Improve Direct2D and Direct3D rendering performance.
+- Improve Direct3D rendering state isolation.
+
 ## 3.1.0.4226
 
 - Restore recording-border, thumbnail and transition bounds for custom window frames without changing window-content clipping.

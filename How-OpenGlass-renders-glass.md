@@ -80,7 +80,7 @@ The ideal interception point exposes, or can reliably reach:
 - a point inside the active BeginDraw/render pass
 - a way to suppress the ordinary solid draw or restore DWM state afterward.
 
-An arbitrary `ID2D1DeviceContext` is not enough. DWM owns multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets, and OpenGlass must render against the target selected by the current drawing context. It obtains the target bitmap or D3D render-target resources from that active path, rather than assuming a process-wide desktop target.
+DWM maintains multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets. OpenGlass renders against the target bound to the active drawing context. Both renderers obtain the backing texture from that context's target bitmap via public D2D and DXGI interfaces, with the Direct3D path also binding native render-target and shader-resource views managed by DWM.
 
 The hook must also preserve all D2D/D3D state it changes: transform, primitive blend, antialias mode, target, viewport, shaders, bindings, and resource hazards. Backdrop rendering often has to read pixels that are also part of the current output, so copying or sampling must avoid read/write aliasing and use bounds derived from the current target.
 
@@ -145,13 +145,18 @@ At that point the renderer can reach:
 - the current `IDeviceTarget` or historical render target
 - the selected target bitmap/texture, render-target view, and shader-resource view.
 
-The solid brush's alpha marker is decoded there. A valid marker selects blur/colorization/material rendering, while an ordinary brush keeps the native solid-color path. Reflection is recognized separately from the image-brush marker. `ID2D1DeviceContext::FillGeometry` is the final narrow point where the custom realizer is applied, with D2D/D3D state preserved and restored around it.
+The solid brush's alpha marker is decoded there. A valid marker selects blur/colorization/material rendering, while an ordinary brush keeps the native solid-color path. Reflection is recognized separately from the image-brush marker. `ID2D1DeviceContext::FillGeometry` is the final narrow point where the custom realizer is applied, with D2D/D3D state preserved and restored around it. Direct3D glass drawing uses a realizer-owned context state on DWM's single-threaded device and switches back to the caller's state before native rendering resumes.
+
+Both realizers balance background-copy area against command overhead. Direct2D derives margins from the blur expansion used by dirty-region tracking: it clips drawing rectangles, expands them, clips them to the geometry bounding box and source bitmap, and rounds outward to source texels before coalescing. The caller materializes the background before capture, and the immediate context orders copies before effects. The final effect build selects native drawing or banded batching.
+
+Direct2D batches adjacent bands through four stages using two scratch buffers: prepare Scale/Crop/Border input, blur horizontally, reuse the first buffer for vertical blur and colorization, then compose into the original rectangles. Batching follows the owned effect graph and preserves sampling coordinates across scratch stages. Shared-input reads complete before composition writes to the target. Scratch passes execute in an independent context, with the caller's clipping, render target, and depth binding applied during final composition. The per-context realizer owns reusable buffers and graph references, reconnects inputs after effect resets, and releases resources through the existing rundown cleanup. See [the batching contract](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#direct2d-effect-batching).
 
 Relevant code:
 
 - [`Architecture/Legacy/GlassRenderer.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Architecture/Legacy/GlassRenderer.cpp)
 - [`Architecture/Legacy/GlassReflectionHandler.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Architecture/Legacy/GlassReflectionHandler.cpp)
 - [`GlassRealizer.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/GlassRealizer.cpp)
+- [`GlassEffectBatch.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/GlassEffectBatch.cpp)
 - [`D3DGlassRealizer.cpp`](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/D3DGlassRealizer.cpp)
 
 ### Legacy redraw and occlusion

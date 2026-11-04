@@ -122,7 +122,7 @@ Complete relevant tests locally before pushing. `OpenGlassTests` is a local test
 
 For exact validation commands, see [tests/README.md](https://github.com/ALTaleX531/OpenGlass/blob/main/tests/README.md), [OpenGlassTests/README.md](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassTests/README.md), and [Maintaining DWM projections](Maintaining-DWM-projections#validation-commands).
 
-`OpenGlassRenderTest.exe` is an interactive GPU/effect benchmark, not a hermetic automated test. When reporting results, say separately whether it was built and whether it was run manually.
+`OpenGlassRenderTest.exe` compares production D2D four-stage, reference D2D rects, production D3D, and native D2D Scale(0.5)+GaussianBlur under default Speed settings. It records CPU time, GPU timestamp spans, and pixel differences against reference D2D rects. Place `OpenGlassRenderTest.png` in the working directory; it is drawn at native pixel size over black. Production D3D uses fixed sigma 3, while Gaussian evaluates the configured sigma at half size before a 2x output transform. Refer to the [comparison guide](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlassRenderTest/README.md) for details. Report whether the binary was built and manually exercised.
 
 `OpenGlassTests.exe` checks the shared colorization calculations and the extension's color getter/setter registry behavior using isolated test keys, including Override precedence, opacity/alpha conversion and conditional AccentColorMenu writes. There is no separate theme-extension test project. COM registration, DUI behavior and real desktop integration still require manual verification, and registration commands are not automated build verification.
 

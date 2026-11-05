@@ -71,7 +71,7 @@ The ideal interception point exposes, or can reliably reach:
 
 - the current `CDrawingContext` or equivalent
 - the D2D device context and/or D3D device context
-- the current device target, render-target view, texture, and shader-resource view
+- the selected target bitmap, backing texture, and subresource
 - the current desktop render-target information and color space
 - the geometry or shape being drawn
 - world and device transforms
@@ -80,7 +80,9 @@ The ideal interception point exposes, or can reliably reach:
 - a point inside the active BeginDraw/render pass
 - a way to suppress the ordinary solid draw or restore DWM state afterward.
 
-DWM maintains multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets. OpenGlass renders against the target bound to the active drawing context. Both renderers obtain the backing texture from that context's target bitmap via public D2D and DXGI interfaces, with the Direct3D path also binding native render-target and shader-resource views managed by DWM.
+DWM maintains multiple devices, off-screen surfaces, thumbnails, snapshots, and intermediate targets. OpenGlass renders against the target bound to the active drawing context. Both renderers obtain the backing texture and selected subresource from that target's bitmap surface. For texture arrays, each draw samples and renders only the selected slice. Direct2D composes on the original target, preserving DWM's depth and clip. Direct3D creates matching target and source views from the bitmap's format. Array source views expose one slice to the existing `Texture2D` shaders. Sampleable textures use direct input. RT-only targets use a backdrop copy. Captures and intermediates retain the source's hardware protection.
+
+`GlassIntegrity` gives each visual-tree draw a local target record. The renderer integration creates views on first Direct3D use and passes the texture, subresource, and views to the realizer. The standalone target helper owns those references, which the realizer borrows for that call. Rendering and copy dimensions follow the selected subresource. Nested trees own separate records and restore the parent record on return. Returning from the tree releases the target and views, independently of SafetyZone's background-strip buffers. Direct2D-only draws create no views.
 
 The hook must also preserve all D2D/D3D state it changes: transform, primitive blend, antialias mode, target, viewport, shaders, bindings, and resource hazards. Backdrop rendering often has to read pixels that are also part of the current output, so copying or sampling must avoid read/write aliasing and use bounds derived from the current target.
 
@@ -105,6 +107,8 @@ Ordinary opaque content lets DWM skip rendering whatever is behind it. Glass is 
 
 OpenGlass maintains a depth-aware glass coverage set tracking device-space Z and coverage for marked glass, preserving behind-glass contributors, applying blur sampling expansion, cleaning up on destruction, preserving ordinary occlusion outside required regions, and maintaining bounded safety-zone behavior when native decisions are too narrow. See [Occlusion: a simulated draw](DWM-frame-pipeline#4-occlusion-a-simulated-draw).
 
+The safety-zone layer saves the strips surrounding the dirty rectangle, renders the expanded area, then restores those strips on the same target subresource. Nested draws use separate layers, and temporary buffers retain the target's hardware protection.
+
 ## Themed window bounds
 
 `GlassFrameIntegrity` aligns recording borders, full-window thumbnails and transition bounds with custom window frames, excluding their shadows while preserving native window-content clipping and clone state. Theme and atlas changes refresh existing borders and thumbnails. See [window frame bounds](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#window-frame-bounds).
@@ -123,7 +127,7 @@ The Legacy architecture uses the native MIL draw-stream path.
 
 The main glass brush encodes a small marker in its floating-point alpha bits through `GlassInfra::AlphaChannelReinterpreter`. The marker records that the brush is OpenGlass glass, together with the active and maximized state, and travels as an ordinary brush property through the MIL channel. The reflection marker is an image-brush state that dwmcore can recognize, having a null image source and an empty viewbox, while its other properties carry the reflection opacity and viewport.
 
-Preview clones retain caption-button glyphs and the appropriate frame inventory. Full-window previews include the non-client frame and overridden Accent background; glass-only previews keep the theme frame, border and shadow without duplicating background blur. Any temporary source-state changes made during cloning are restored before returning, and native animation and ownership remain intact.
+Preview clones retain caption-button glyphs and the appropriate frame inventory. Full-window previews include the non-client frame and overridden Accent background. Glass-only previews keep the theme frame, border and shadow without duplicating background blur. Any temporary source-state changes made during cloning are restored before returning, and native animation and ownership remain intact.
 
 Relevant code:
 
@@ -147,7 +151,7 @@ At that point the renderer can reach:
 
 The solid brush's alpha marker is decoded there. A valid marker selects blur/colorization/material rendering, while an ordinary brush keeps the native solid-color path. Reflection is recognized separately from the image-brush marker. `ID2D1DeviceContext::FillGeometry` is the final narrow point where the custom realizer is applied, with D2D/D3D state preserved and restored around it. Direct3D glass drawing uses a realizer-owned context state on DWM's single-threaded device and switches back to the caller's state before native rendering resumes.
 
-Both realizers balance background-copy area against command overhead. Direct2D derives margins from the blur expansion used by dirty-region tracking: it clips drawing rectangles, expands them, clips them to the geometry bounding box and source bitmap, and rounds outward to source texels before coalescing. The caller materializes the background before capture, and the immediate context orders copies before effects. The final effect build selects native drawing or banded batching.
+Both realizers balance background-copy area against command overhead. Original drawing rectangles are disjoint. Expanded copy ranges and merged bounding boxes can overlap. Direct2D derives margins from the blur expansion used by dirty-region tracking: it clips drawing rectangles, expands them, clips them to the geometry bounding box and source bitmap, and rounds outward to source texels before coalescing. The caller materializes the background before capture, and the immediate context orders copies before effects. The final effect build selects native drawing or banded batching.
 
 Direct2D batches adjacent bands through four stages using two scratch buffers: prepare Scale/Crop/Border input, blur horizontally, reuse the first buffer for vertical blur and colorization, then compose into the original rectangles. Batching follows the owned effect graph and preserves sampling coordinates across scratch stages. Shared-input reads complete before composition writes to the target. Scratch passes execute in an independent context, with the caller's clipping, render target, and depth binding applied during final composition. The per-context realizer owns reusable buffers and graph references, reconnects inputs after effect resets, and releases resources through the existing rundown cleanup. See [the batching contract](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/Runtime.design.md#direct2d-effect-batching).
 
@@ -238,7 +242,7 @@ When using native Accent clones, both renderers preserve the source Accent's par
 | State marker | Encoded solid-brush alpha bits | Combined-geometry mode captured in a side table | Carry only the minimum durable glass state |
 | Server recognition | Render command, brush type/state, geometry | Tracked sprite visual and clip geometry | Recognize the marker before replacing the draw |
 | Main draw hook | `IDrawingContext::DrawGeometry` / D2D fill | `CColorBrush::Draw` / D2D fill | Intercept where geometry and current target coexist |
-| Render target | Current Legacy drawing-context device target | Current MILComp drawing-context device target | Render into the active context's selected target |
+| Render target | Current D2D target bitmap | Current D2D target bitmap | Create views for the selected texture subresource |
 | Occlusion source | Geometry observed during `COcclusionContext` drawing | Visual/brush occlusion collection | Track depth-aware backdrop-dependent coverage |
 | Reflection | Marked Legacy image brush | Windows.UI.Composition surface child | Keep auxiliary effects native to the architecture |
 

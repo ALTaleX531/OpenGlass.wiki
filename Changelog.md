@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0.4266
+
+- Fix glass rendering and DWM crashes with texture-array targets.
+
 ## 3.1.0.4258
 
 - Improve Direct2D and Direct3D rendering performance.

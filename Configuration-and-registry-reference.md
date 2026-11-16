@@ -63,7 +63,7 @@ The GUI manages Windows accent colors for your user account across both views:
 
 - **Manual:** Selecting a fixed or custom color disables Windows Automatic coloring and updates your accent color.
 - **Automatic:** Enables Windows automatic accent mode to use a wallpaper-derived color, unless a Windows color policy substitutes a policy color during selection or recovery. Windows Explorer must be running to select and recover Automatic mode, including when leaving it. Choosing Automatic updates intensity and, in Windows 7 glass mode, also recalculates balance overrides. Later wallpaper changes retain that strength, while applying a preset uses the preset's saved strength.
-- **Save and Revert:** Clicking **Save** synchronizes your Windows menu accent preference regardless of color policy, but policies or other apps can still determine displayed colors. Clicking **Revert** restores recorded Manual color values, or recomputes the current wallpaper color if you started from Automatic.
+- **Save and Revert:** **Save** synchronizes your Windows menu accent preference when the Windows glass color is available. Your settings still save if that color is missing. **Revert** restores each Manual color to its original value or absence. If you started from Automatic, it recomputes the current wallpaper color.
 
 Choosing a fixed, custom, or Automatic color, or applying a preset, clears both `ColorizationColorOverride` and `ColorizationAfterglowOverride` from your own HKCU and shared HKLM, even while in personal view. Other user accounts are not touched. Balance overrides continue to control glass strength, but their values may change when a color or preset is applied.
 

@@ -4,6 +4,7 @@
 
 - **MILComp:** Fix a DWM startup crash on recent Windows 11 26H1 updates.
 - **MILComp:** Restore Disable modern borders on recent Windows 11 26H1 updates.
+- Fix color preview and saving on systems with missing Windows color values.
 
 ## 3.1.0.4266
 

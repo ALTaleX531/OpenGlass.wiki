@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **MILComp:** Fix a DWM startup crash on recent Windows 11 26H1 updates.
+- **MILComp:** Restore Disable modern borders on recent Windows 11 26H1 updates.
+
 ## 3.1.0.4266
 
 - Fix glass rendering and DWM crashes with texture-array targets.

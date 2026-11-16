@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.0.4273
 
 - **MILComp:** Fix a DWM startup crash on recent Windows 11 26H1 updates.
 - **MILComp:** Restore Disable modern borders on recent Windows 11 26H1 updates.

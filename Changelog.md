@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0.4274
+
+- Add structured bug and feature request forms.
+- Automatically check reported versions, close reports for older builds with instructions to retest the current CI build, and request missing DWM crash details.
+
 ## 3.1.0.4273
 
 - **MILComp:** Fix a DWM startup crash on recent Windows 11 26H1 updates.

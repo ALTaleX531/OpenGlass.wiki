@@ -4,7 +4,7 @@ Users should normally expect OpenGlass to download matching symbol files (PDBs) 
 
 The catalog includes uDWM.dll and dwmcore.dll 10.0.20348.2582 for Windows Server 2022. Other revisions use matching PDBs when no catalog identity matches. See the [symbol download guidance](Troubleshooting-and-crash-dumps#symbols-do-not-repair-crashes).
 
-uDWM.dll 10.0.28000.1896 has no catalog record, and its matching PDB was unavailable from Microsoft Symbol Server as of 2026-10-28. See [known availability limits](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/SymbolCatalogs/README.md#known-availability-limits) for developer details.
+As of 2026-12-02, Microsoft Symbol Server returns HTTP 404 for uDWM.dll and dwmcore.dll 10.0.28000.1896 PDBs, with no catalog record for either revision. See [known availability limits](https://github.com/ALTaleX531/OpenGlass/blob/main/OpenGlass/SymbolCatalogs/README.md#known-availability-limits) for developer details.
 
 Catalog evidence verifies exact name and RVA resolution only, and does not guarantee private ABI compatibility or runtime operating-system support.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0.4275
+
+- Update built-in DWM symbol catalogs for recent Windows updates.
+
 ## 3.1.0.4274
 
 - Add structured bug and feature request forms.

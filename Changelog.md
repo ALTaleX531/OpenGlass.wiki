@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0.4276
+
+- Fix glass-frame rendering on system-backdrop windows with minimal or fully extended frame margins.
+
 ## 3.1.0.4275
 
 - Update built-in DWM symbol catalogs for recent Windows updates.

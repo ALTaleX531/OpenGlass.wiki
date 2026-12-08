@@ -1,8 +1,5 @@
 # OpenGlass Wiki
 
-> [!NOTE]
-> Configuration and preset guides currently describe features in the upcoming, unreleased OpenGlass v3.1.0.
-
 OpenGlass restores Aero-style glass effects by loading an architecture-specific `OpenGlass.dll` into `dwm.exe`. The installer picks the right DLL for your Windows build automatically. Because OpenGlass hooks private DWM internals, check that your exact build is supported and keep a way to recover.
 
 ## User documentation

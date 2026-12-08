@@ -1,7 +1,7 @@
 # Configuration and registry reference
 
 > [!NOTE]
-> These instructions apply to upcoming OpenGlass v3.1.0. In earlier v3 releases, GUI controls and storage behavior differ.
+> These instructions apply to OpenGlass v3.1.0. Earlier v3 releases have different GUI controls and storage behavior.
 
 ## Editing scope and read order
 

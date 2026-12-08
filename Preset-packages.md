@@ -1,7 +1,7 @@
 # Preset library and packages
 
 > [!NOTE]
-> This guide describes preset management in the upcoming OpenGlass v3.1.0, which is in development and has not been formally released.
+> This guide covers preset management in OpenGlass v3.1.0.
 
 Presets let you save, reuse, and share your OpenGlass appearance configurations using ZIP packages.
 
